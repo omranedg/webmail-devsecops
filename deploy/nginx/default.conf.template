@@ -1,0 +1,88 @@
+# Remplace le gabarit par défaut de l'image owasp/modsecurity-crs (qui est un reverse proxy).
+# Ici Nginx termine le TLS, sert les fichiers statiques de Roundcube et transmet le PHP à php-fpm.
+# ModSecurity reste actif : il est activé globalement par conf.d/modsecurity.conf (fourni par l'image).
+# Les ${VARIABLES} en majuscules sont substituées au démarrage (envsubst) ; les $variables nginx restent.
+
+server_tokens off;
+more_set_headers 'Server: webmail';
+
+# HTTP : uniquement la redirection, la sonde de vie et les métriques internes.
+server {
+    listen ${PORT} default_server;
+    server_name _;
+
+    # /healthz et /metrics/nginx (stub_status, restreint par METRICS_ALLOW_FROM)
+    include includes/location_common.conf;
+
+    location / {
+        return 301 https://${SERVER_NAME}$request_uri;
+    }
+}
+
+server {
+    listen ${SSL_PORT} ssl default_server;
+    server_name ${SERVER_NAME};
+
+    ssl_certificate     ${SSL_CERT_FILE};
+    ssl_certificate_key ${SSL_CERT_KEY_FILE};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:WebmailTLS:10m;
+    ssl_session_tickets off;
+
+    root /var/www/html;
+    index index.php;
+    client_max_body_size 25m;
+
+    # X-Frame-Options est déjà envoyé par Roundcube ; on ne le duplique pas.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+    include includes/location_common.conf;
+
+    # RUM (Grafana Faro) : même origine, relayé vers Alloy.
+    # Variable + resolver : Nginx démarre même si la stack d'observabilité est arrêtée.
+    location = /faro/collect {
+        limit_except POST { deny all; }
+        client_max_body_size 1m;
+        access_log off;
+        set $faro_upstream http://alloy:12347;
+        proxy_pass $faro_upstream/collect;
+        proxy_set_header Host $host;
+    }
+
+    # Fichiers internes de Roundcube et des plugins : jamais servis
+    location ~ /\.                                                     { deny all; }
+    location ~ ^/(bin|config|installer|logs|SQL|temp|tests|vendor)(/|$) { deny all; }
+    location ~ ^/program/(include|lib|localization|steps)/            { deny all; }
+    location ~ ^/plugins/[^/]+/((bin|lib|SQL|tests)/|config\.inc\.php) { deny all; }
+    location ~* \.(dist|inc|lock|log|md|sh|sql|txt)$                   { deny all; }
+    location ~* ^/composer\.json$                                      { deny all; }
+
+    location / {
+        try_files $uri $uri/ /index.php$is_args$args;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param HTTPS on;
+        fastcgi_param HTTP_PROXY "";
+        fastcgi_param HTTP_X_REQUEST_ID $request_id;
+        fastcgi_read_timeout 120s;
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
+        # Résolution à chaque requête : Roundcube peut être recréé sans redémarrer Nginx
+        set $php_upstream roundcube:9000;
+        fastcgi_pass $php_upstream;
+    }
+
+    location ~* \.(?:css|js|mjs|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
+        try_files $uri =404;
+        expires 7d;
+    }
+}

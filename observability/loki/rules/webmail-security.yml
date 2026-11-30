@@ -1,0 +1,68 @@
+# Règles LogQL évaluées par le ruler Loki (tenant "fake"), envoyées à Alertmanager.
+# Labels de flux posés par Alloy : service, log_type, status_class, rc_task, rc_action, kind (Faro)
+groups:
+  - name: securite-logs
+    interval: 1m
+    rules:
+      - alert: ForceBruteSuspectee
+        # Roundcube (log_logins=true) : "Failed login for <user> from <ip> in session ..."
+        expr: |
+          sum by (client_ip) (
+            count_over_time(
+              {service="roundcube"} |= "Failed login for"
+              | regexp "from (?P<client_ip>[0-9a-fA-F:.]+)"
+              [1m]
+            )
+          ) > 10
+        for: 1m
+        labels: { severity: critical, category: security, service: roundcube }
+        annotations:
+          summary: "Force brute suspectée depuis {{ $labels.client_ip }}"
+          description: "{{ $value }} échecs de connexion en 1 min depuis {{ $labels.client_ip }}."
+
+      - alert: AttaqueWAF
+        # Audit ModSecurity JSON : requêtes refusées (403) par le Core Rule Set
+        expr: |
+          sum(
+            count_over_time(
+              {service="waf", log_type="modsec_audit"}
+              | json http_code="transaction.response.http_code"
+              | http_code = "403"
+              [5m]
+            )
+          ) > 50
+        labels: { severity: warning, category: security, service: waf }
+        annotations:
+          summary: "Pic de requêtes bloquées par le WAF"
+          description: "{{ $value }} requêtes bloquées par ModSecurity en 5 min."
+
+  - name: messagerie-logs
+    interval: 1m
+    rules:
+      - alert: FileMailBloquee
+        # Pas d'exporter Postfix dédié : on compte les remises différées dans les logs
+        expr: |
+          sum(count_over_time({service="mailserver"} |= "status=deferred" [10m])) > 50
+        labels: { severity: warning, service: mailserver }
+        annotations:
+          summary: "Remises d'e-mails différées en masse"
+          description: "{{ $value }} messages différés par Postfix en 10 min : file d'attente en croissance."
+
+  - name: experience-logs
+    interval: 1m
+    rules:
+      - alert: ExperienceDegradee
+        # Faro (Web Vitals) : LCP p75 > 4 s sur 15 min
+        expr: |
+          quantile_over_time(0.75,
+            {service="faro", kind="measurement"}
+            | logfmt
+            | lcp != ""
+            | unwrap lcp
+            [15m]
+          ) by (service) > 4000
+        for: 5m
+        labels: { severity: warning, service: webmail }
+        annotations:
+          summary: "Expérience dégradée : LCP p75 > 4 s"
+          description: "Le plus grand affichage de contenu met {{ $value | humanize }} ms au 75e centile (navigateurs réels)."

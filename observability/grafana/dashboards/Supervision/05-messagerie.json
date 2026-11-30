@@ -1,0 +1,58 @@
+{
+  "uid": "webmail-mail",
+  "title": "Messagerie — Postfix et Dovecot",
+  "tags": ["webmail", "messagerie"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "IMAP 993", "gridPos": { "x": 0, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "min(probe_success{probe=\"imap\"})" } ],
+      "fieldConfig": { "defaults": {
+        "mappings": [ { "type": "value", "options": { "0": { "text": "KO", "color": "red" }, "1": { "text": "OK", "color": "green" } } } ] } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 2, "type": "stat", "title": "SMTP 587", "gridPos": { "x": 4, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "min(probe_success{probe=\"smtp\"})" } ],
+      "fieldConfig": { "defaults": {
+        "mappings": [ { "type": "value", "options": { "0": { "text": "KO", "color": "red" }, "1": { "text": "OK", "color": "green" } } } ] } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 3, "type": "stat", "title": "Mails différés (1 h)", "gridPos": { "x": 8, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"status=deferred\" [1h]))" } ],
+      "fieldConfig": { "defaults": {
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 10 }, { "color": "red", "value": 50 } ] } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 4, "type": "timeseries", "title": "Durée des sondes IMAP / SMTP", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "probe_duration_seconds{probe=~\"imap|smtp\"}", "legendFormat": "{{probe}}" } ],
+      "fieldConfig": { "defaults": { "unit": "s" } } },
+
+    { "id": 5, "type": "timeseries", "title": "Remises Postfix (envoyés / différés / rejetés)", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"status=sent\" [$__auto]))", "legendFormat": "envoyés" },
+        { "refId": "B", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"status=deferred\" [$__auto]))", "legendFormat": "différés" },
+        { "refId": "C", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"status=bounced\" [$__auto]))", "legendFormat": "rejetés" } ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" }, "fillOpacity": 70 } } } },
+
+    { "id": 6, "type": "timeseries", "title": "Connexions IMAP (réussies / échouées)", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        { "refId": "A", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"imap-login: Login:\" [$__auto]))", "legendFormat": "réussies" },
+        { "refId": "B", "expr": "sum(count_over_time({service=\"mailserver\"} |= \"imap-login:\" |~ \"auth failed|Disconnected \\\\(auth failed\" [$__auto]))", "legendFormat": "échouées" } ] },
+
+    { "id": 7, "type": "logs", "title": "Logs de la messagerie (avertissements et erreurs)", "gridPos": { "x": 0, "y": 13, "w": 24, "h": 9 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "{service=\"mailserver\"} |~ \"(?i)(warning|error|fatal|reject|deferred)\"" } ],
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" } }
+  ]
+}

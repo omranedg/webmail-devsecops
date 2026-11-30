@@ -1,0 +1,81 @@
+# webmail_http_* : métriques générées par Alloy à partir des logs JSON de Nginx (stage.metrics)
+groups:
+  - name: app.recording
+    rules:
+      - record: webmail:http_requests:rate5m
+        expr: sum(rate(webmail_http_requests_total[5m]))
+      - record: webmail:http_requests:rate5m_by_action
+        expr: sum by (rc_task, rc_action) (rate(webmail_http_requests_total[5m]))
+      - record: webmail:http_errors_5xx:ratio_rate5m
+        expr: |
+          sum(rate(webmail_http_requests_total{status_class="5xx"}[5m]))
+          / sum(rate(webmail_http_requests_total[5m]))
+      - record: webmail:http_request_duration_seconds:p95_5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(webmail_http_request_duration_seconds_bucket[5m])))
+      - record: webmail:http_request_duration_seconds:p95_5m_by_action
+        expr: histogram_quantile(0.95, sum by (le, rc_task, rc_action) (rate(webmail_http_request_duration_seconds_bucket[5m])))
+
+  - name: app.alerts
+    rules:
+      - alert: WebmailIndisponible
+        expr: probe_success{probe="login_page"} == 0
+        for: 2m
+        labels: { severity: critical, service: webmail }
+        annotations:
+          summary: "Webmail indisponible"
+          description: "La page de connexion ne répond plus depuis 2 min (sonde blackbox)."
+
+      - alert: TauxErreurs5xxEleve
+        expr: webmail:http_errors_5xx:ratio_rate5m > 0.05 and webmail:http_requests:rate5m > 0.1
+        for: 5m
+        labels: { severity: critical, service: webmail }
+        annotations:
+          summary: "Plus de 5 % d'erreurs 5xx"
+          description: "Taux d'erreurs 5xx : {{ $value | humanizePercentage }} sur 5 min."
+
+      - alert: LatenceP95Elevee
+        expr: webmail:http_request_duration_seconds:p95_5m > 1
+        for: 5m
+        labels: { severity: warning, service: webmail }
+        annotations:
+          summary: "Latence p95 > 1 s"
+          description: "p95 des requêtes : {{ $value | humanizeDuration }} sur 5 min."
+
+      - alert: CertificatTLSExpire
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Certificat TLS de {{ $labels.instance }} expire bientôt"
+          description: "Expiration dans {{ $value | humanize }} jours."
+
+      - alert: ImapIndisponible
+        expr: probe_success{probe="imap"} == 0
+        for: 2m
+        labels: { severity: critical, service: mailserver }
+        annotations:
+          summary: "IMAP (993) indisponible"
+          description: "La lecture des e-mails est impossible : la sonde IMAP TLS échoue."
+
+      - alert: SmtpIndisponible
+        expr: probe_success{probe="smtp"} == 0
+        for: 2m
+        labels: { severity: critical, service: mailserver }
+        annotations:
+          summary: "SMTP (587) indisponible"
+          description: "L'envoi d'e-mails est impossible : la sonde SMTP STARTTLS échoue."
+
+      - alert: PhpFpmSature
+        expr: increase(phpfpm_max_children_reached[5m]) > 0
+        labels: { severity: warning, service: roundcube }
+        annotations:
+          summary: "php-fpm a atteint pm.max_children"
+          description: "Des requêtes attendent un worker PHP libre : augmenter pm.max_children ou la limite CPU."
+
+      - alert: PostgresIndisponible
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical, service: db }
+        annotations:
+          summary: "PostgreSQL injoignable"
+          description: "postgres_exporter ne parvient plus à se connecter à la base."

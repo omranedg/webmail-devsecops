@@ -1,0 +1,196 @@
+// Grafana Alloy : logs Docker -> Loki, OTLP -> Tempo, Faro (RUM) -> Loki/Tempo
+// Contrat : docs/contrat-interfaces.md
+
+// ---------- Logs des conteneurs du projet "webmail" ----------
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=webmail"]
+  }
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  stage.static_labels {
+    values = { log_type = "app" }
+  }
+
+  // Audit ModSecurity (JSON, clé "transaction")
+  stage.match {
+    selector = "{service=\"waf\"} |= \"\\\"transaction\\\"\""
+    stage.static_labels {
+      values = { log_type = "modsec_audit" }
+    }
+  }
+
+  // Access log Nginx (JSON, clé "rc_task")
+  stage.match {
+    selector = "{service=\"waf\"} |= \"\\\"rc_task\\\"\""
+
+    stage.json {
+      expressions = {
+        status       = "status",
+        request_time = "request_time",
+        rc_task      = "rc_task",
+        rc_action    = "rc_action",
+        trace_id     = "trace_id",
+      }
+    }
+    stage.regex {
+      source     = "status"
+      expression = "^(?P<status_digit>[1-5])"
+    }
+    stage.template {
+      source   = "status_class"
+      template = "{{ if .status_digit }}{{ .status_digit }}xx{{ else }}inconnu{{ end }}"
+    }
+    stage.template {
+      source   = "rc_task"
+      template = "{{ if .rc_task }}{{ .rc_task }}{{ else }}none{{ end }}"
+    }
+    stage.template {
+      source   = "rc_action"
+      template = "{{ if .rc_action }}{{ .rc_action }}{{ else }}none{{ end }}"
+    }
+    stage.labels {
+      values = { status_class = "", rc_task = "", rc_action = "" }
+    }
+    stage.static_labels {
+      values = { log_type = "access" }
+    }
+
+    // Borne la cardinalité : ZAP envoie des valeurs arbitraires dans _task/_action
+    stage.match {
+      selector = "{service=\"waf\", rc_task!~\"login|logout|mail|addressbook|settings|utils|none\"}"
+      stage.static_labels {
+        values = { rc_task = "autre" }
+      }
+    }
+    stage.match {
+      selector = "{service=\"waf\", rc_action=~\"plugin\\\\.mail_notes.*\"}"
+      stage.static_labels {
+        values = { rc_action = "plugin.mail_notes" }
+      }
+    }
+    stage.match {
+      selector = "{service=\"waf\", rc_action!~\"none|list|show|preview|compose|send|login|logout|refresh|search|move|delete|mark|upload|get|keep-alive|getunread|check-recent|autocomplete|folders|identities|preferences|edit-prefs|save-prefs|plugin\\\\.mail_notes\"}"
+      stage.static_labels {
+        values = { rc_action = "autre" }
+      }
+    }
+
+    stage.structured_metadata {
+      values = { trace_id = "" }
+    }
+
+    // Métriques RED dérivées des logs, exposées sur alloy:12345/metrics
+    stage.metrics {
+      metric.counter {
+        name              = "http_requests_total"
+        prefix            = "webmail_"
+        description       = "Requêtes HTTP servies par le WAF (depuis l'access log)"
+        match_all         = true
+        action            = "inc"
+        max_idle_duration = "30m"
+      }
+      metric.histogram {
+        name              = "http_request_duration_seconds"
+        prefix            = "webmail_"
+        description       = "Durée des requêtes HTTP (request_time Nginx)"
+        source            = "request_time"
+        buckets           = [0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1, 2, 5, 10]
+        max_idle_duration = "30m"
+      }
+    }
+  }
+
+  stage.match {
+    selector = "{service=\"mailserver\"}"
+    stage.static_labels {
+      values = { log_type = "mail" }
+    }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ---------- Traces OpenTelemetry (Roundcube) ----------
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+// ---------- Faro : expérience utilisateur réelle (Web Vitals, erreurs JS) ----------
+faro.receiver "default" {
+  server {
+    listen_address       = "0.0.0.0"
+    listen_port          = 12347
+    cors_allowed_origins = ["https://webmail.lab.local"]
+  }
+  output {
+    logs   = [loki.process.faro.receiver]
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+loki.process "faro" {
+  stage.logfmt {
+    mapping = { kind = "" }
+  }
+  stage.labels {
+    values = { kind = "" }
+  }
+  stage.static_labels {
+    values = { service = "faro", log_type = "rum" }
+  }
+  forward_to = [loki.write.default.receiver]
+}

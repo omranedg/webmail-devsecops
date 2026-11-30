@@ -1,0 +1,66 @@
+# SLO (architecture.md §7.3)
+#  - Erreurs : < 1 % de 5xx            -> budget 0.01
+#  - Latence : 95 % des requêtes < 0,8 s -> budget 0.05
+#  - Disponibilité sonde : >= 99,5 % / 7 j -> budget 0.005
+# Alertes multi-fenêtres / multi-taux (Google SRE Workbook) : 14.4x (1h & 5m), 6x (6h & 30m)
+groups:
+  - name: slo.recording
+    interval: 30s
+    rules:
+      - record: webmail:slo_errors:ratio_rate5m
+        expr: sum(rate(webmail_http_requests_total{status_class="5xx"}[5m])) / sum(rate(webmail_http_requests_total[5m]))
+      - record: webmail:slo_errors:ratio_rate30m
+        expr: sum(rate(webmail_http_requests_total{status_class="5xx"}[30m])) / sum(rate(webmail_http_requests_total[30m]))
+      - record: webmail:slo_errors:ratio_rate1h
+        expr: sum(rate(webmail_http_requests_total{status_class="5xx"}[1h])) / sum(rate(webmail_http_requests_total[1h]))
+      - record: webmail:slo_errors:ratio_rate6h
+        expr: sum(rate(webmail_http_requests_total{status_class="5xx"}[6h])) / sum(rate(webmail_http_requests_total[6h]))
+
+      # Fraction des requêtes plus lentes que 0,8 s
+      - record: webmail:slo_latency:ratio_rate5m
+        expr: 1 - (sum(rate(webmail_http_request_duration_seconds_bucket{le="0.8"}[5m])) / sum(rate(webmail_http_request_duration_seconds_count[5m])))
+      - record: webmail:slo_latency:ratio_rate1h
+        expr: 1 - (sum(rate(webmail_http_request_duration_seconds_bucket{le="0.8"}[1h])) / sum(rate(webmail_http_request_duration_seconds_count[1h])))
+
+      - record: webmail:slo_availability:ratio_1h
+        expr: avg(avg_over_time(probe_success{probe="login_page"}[1h]))
+      - record: webmail:slo_availability:ratio_7d
+        expr: avg(avg_over_time(probe_success{probe="login_page"}[7d]))
+
+      # Budget d'erreur restant (1 = intact, 0 = épuisé, < 0 = SLO violé)
+      - record: webmail:slo_availability:error_budget_remaining
+        expr: 1 - ((1 - webmail:slo_availability:ratio_7d) / 0.005)
+      - record: webmail:slo_errors:error_budget_remaining_6h
+        expr: 1 - (webmail:slo_errors:ratio_rate6h / 0.01)
+
+  - name: slo.alerts
+    rules:
+      - alert: SLOBurnRateRapide
+        expr: |
+          webmail:slo_errors:ratio_rate1h > (14.4 * 0.01)
+          and webmail:slo_errors:ratio_rate5m > (14.4 * 0.01)
+        for: 2m
+        labels: { severity: critical, service: webmail, slo: errors }
+        annotations:
+          summary: "Budget d'erreur consommé 14,4x trop vite"
+          description: "À ce rythme, 2 % du budget mensuel part en 1 h. Taux 5xx sur 1 h : {{ $value | humanizePercentage }}."
+
+      - alert: SLOBurnRateLent
+        expr: |
+          webmail:slo_errors:ratio_rate6h > (6 * 0.01)
+          and webmail:slo_errors:ratio_rate30m > (6 * 0.01)
+        for: 15m
+        labels: { severity: warning, service: webmail, slo: errors }
+        annotations:
+          summary: "Budget d'erreur consommé 6x trop vite"
+          description: "Dégradation lente mais durable du taux d'erreurs."
+
+      - alert: SLOLatenceBurnRate
+        expr: |
+          webmail:slo_latency:ratio_rate1h > (14.4 * 0.05)
+          and webmail:slo_latency:ratio_rate5m > (14.4 * 0.05)
+        for: 2m
+        labels: { severity: critical, service: webmail, slo: latency }
+        annotations:
+          summary: "SLO de latence en danger"
+          description: "Plus de {{ $value | humanizePercentage }} des requêtes dépassent 0,8 s."

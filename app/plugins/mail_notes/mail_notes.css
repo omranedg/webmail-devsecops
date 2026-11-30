@@ -1,0 +1,29 @@
+.mail-notes {
+  margin: 0 0 1em;
+  padding: 0.75em 1em;
+  border: 1px solid #d4dbe2;
+  border-radius: 4px;
+  background: #f8fafc;
+}
+
+.mail-notes label {
+  display: block;
+  margin-bottom: 0.4em;
+  font-weight: 600;
+}
+
+.mail-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.mail-notes-actions {
+  margin-top: 0.5em;
+  text-align: right;
+}
+
+html.dark-mode .mail-notes {
+  border-color: #4f565d;
+  background: #2c3338;
+}

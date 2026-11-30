@@ -1,0 +1,81 @@
+# Tests unitaires des règles : promtool test rules observability/prometheus/tests/alerts.test.yml
+rule_files:
+  - ../rules/app.yml
+  - ../rules/slo.yml
+  - ../rules/infra.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Sonde de connexion KO pendant plus de 2 min -> WebmailIndisponible
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox-http", instance="https://waf:8443/?_task=login", probe="login_page", service="webmail"}'
+        values: '1 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: WebmailIndisponible
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: WebmailIndisponible
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: webmail
+              job: blackbox-http
+              instance: https://waf:8443/?_task=login
+              probe: login_page
+            exp_annotations:
+              summary: "Webmail indisponible"
+              description: "La page de connexion ne répond plus depuis 2 min (sonde blackbox)."
+
+  # 1 req/s en 2xx + 0,2 req/s en 5xx -> 16,67 % d'erreurs : alerte 5xx puis burn rate rapide
+  - interval: 1m
+    input_series:
+      - series: 'webmail_http_requests_total{status_class="2xx", rc_task="mail", rc_action="list", service="waf"}'
+        values: '1000+60x80'
+      - series: 'webmail_http_requests_total{status_class="5xx", rc_task="mail", rc_action="list", service="waf"}'
+        values: '1000+12x80'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TauxErreurs5xxEleve
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: webmail
+            exp_annotations:
+              summary: "Plus de 5 % d'erreurs 5xx"
+              description: "Taux d'erreurs 5xx : 16.67% sur 5 min."
+      - eval_time: 75m
+        alertname: SLOBurnRateRapide
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: webmail
+              slo: errors
+            exp_annotations:
+              summary: "Budget d'erreur consommé 14,4x trop vite"
+              description: "À ce rythme, 2 % du budget mensuel part en 1 h. Taux 5xx sur 1 h : 16.67%."
+
+  # roundcube à 0,9 cœur pour une limite de 1 cœur pendant 20 min -> CPUConteneurEleve
+  - interval: 1m
+    input_series:
+      - series: 'container_cpu_usage_seconds_total{compose_service="roundcube"}'
+        values: '0+54x30'
+      - series: 'container_spec_cpu_quota{compose_service="roundcube"}'
+        values: '100000x30'
+      - series: 'container_spec_cpu_period{compose_service="roundcube"}'
+        values: '100000x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CPUConteneurEleve
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CPUConteneurEleve
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              compose_service: roundcube
+            exp_annotations:
+              summary: "CPU élevé sur roundcube"
+              description: "roundcube utilise 90% de sa limite CPU depuis 10 min."

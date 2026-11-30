@@ -1,0 +1,3 @@
+# Ajouté à la configuration Postfix de docker-mailserver.
+# Laboratoire fermé : tout destinataire hors lab.local est refusé au lieu d'être relayé sur Internet.
+default_transport = error:5.7.1 External delivery is disabled in this lab

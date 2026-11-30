@@ -1,0 +1,21 @@
+# Secrets et certificats locaux : jamais commités (Gitleaks vérifie aussi en CI)
+deploy/.env
+deploy/secrets/
+deploy/certs/
+*.key
+*.pem
+
+# Dépendances et caches PHP
+vendor/
+.phpunit.cache/
+.phpunit.result.cache
+
+# Rapports générés par la pipeline
+reports/
+
+# Poste de travail
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+.DS_Store

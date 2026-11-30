@@ -1,0 +1,59 @@
+groups:
+  - name: infra.recording
+    rules:
+      # CPU d'un conteneur en fraction de sa limite (cpus: dans compose)
+      - record: container:cpu_usage:ratio_limit
+        expr: |
+          sum by (compose_service) (rate(container_cpu_usage_seconds_total{compose_service!=""}[5m]))
+          /
+          sum by (compose_service) (container_spec_cpu_quota{compose_service!=""} / container_spec_cpu_period{compose_service!=""})
+      # Mémoire d'un conteneur en fraction de sa limite (mem_limit: dans compose)
+      - record: container:memory_working_set:ratio_limit
+        expr: |
+          sum by (compose_service) (container_memory_working_set_bytes{compose_service!=""})
+          /
+          sum by (compose_service) (container_spec_memory_limit_bytes{compose_service!=""} > 0)
+
+  - name: infra.alerts
+    rules:
+      - alert: CPUConteneurEleve
+        expr: container:cpu_usage:ratio_limit > 0.85
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "CPU élevé sur {{ $labels.compose_service }}"
+          description: "{{ $labels.compose_service }} utilise {{ $value | humanizePercentage }} de sa limite CPU depuis 10 min."
+
+      - alert: MemoireConteneurEleve
+        expr: container:memory_working_set:ratio_limit > 0.90
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Mémoire élevée sur {{ $labels.compose_service }}"
+          description: "{{ $labels.compose_service }} utilise {{ $value | humanizePercentage }} de sa limite mémoire."
+
+      - alert: DisquePlein24h
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}[6h], 24 * 3600) < 0
+          and node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes < 0.25
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Disque {{ $labels.mountpoint }} plein dans moins de 24 h"
+          description: "À la tendance des 6 dernières heures, {{ $labels.mountpoint }} sera saturé sous 24 h."
+
+      - alert: HoteMemoireFaible
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Moins de 10 % de RAM libre dans la VM WSL2"
+          description: "Mémoire disponible : {{ $value | humanizePercentage }}. Arrêter les profils à la demande (vuln, scan)."
+
+      - alert: CibleSupervisionInjoignable
+        expr: up == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Cible {{ $labels.job }} injoignable"
+          description: "Prometheus n'arrive plus à collecter {{ $labels.instance }} (job {{ $labels.job }})."

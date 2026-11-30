@@ -1,0 +1,48 @@
+modules:
+  # Page de connexion Roundcube via le WAF (certificat auto-signé du laboratoire)
+  http_webmail:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp: ["rcmloginuser"]   # champ de saisie de l'identifiant
+      headers:
+        Host: webmail.lab.local
+      tls_config:
+        insecure_skip_verify: true
+        server_name: webmail.lab.local
+
+  # IMAPS (993) : TLS direct + bannière Dovecot
+  imap_tls:
+    prober: tcp
+    timeout: 10s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls: true
+      tls_config:
+        insecure_skip_verify: true
+      query_response:
+        - expect: "^\\* OK"
+        - send: "a1 LOGOUT"
+        - expect: "^\\* BYE"
+
+  # Submission (587) : bannière, EHLO, STARTTLS
+  smtp_starttls:
+    prober: tcp
+    timeout: 10s
+    tcp:
+      preferred_ip_protocol: ip4
+      tls_config:
+        insecure_skip_verify: true
+      query_response:
+        - expect: "^220 "
+        - send: "EHLO blackbox.lab.local"
+        - expect: "^250-STARTTLS"
+        - send: "STARTTLS"
+        - expect: "^220"
+        - starttls: true
+        - send: "EHLO blackbox.lab.local"
+        - expect: "^250 "
+        - send: "QUIT"

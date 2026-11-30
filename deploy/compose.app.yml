@@ -1,0 +1,163 @@
+# Stack applicative du webmail (blocs 1 et 2).
+# Noms, ports et formats partagés avec l'observabilité : docs/contrat-interfaces.md
+# Lancement : scripts/compose.sh up -d   (après scripts/gen-secrets.sh et scripts/gen-certs.sh)
+
+name: webmail
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-no-new-privileges: &nnp
+  security_opt:
+    - no-new-privileges:true
+
+services:
+
+  # Nginx + ModSecurity v3 + OWASP CRS : TLS, fichiers statiques, FastCGI vers Roundcube.
+  # L'image tourne sans root : 8443 (TLS) et 8080 (HTTP) dans le conteneur.
+  waf:
+    <<: [*common, *nnp]
+    image: owasp/modsecurity-crs:4.25.2-nginx-alpine-202611090911-lts@sha256:e0b128d9a4ea69f43822981704c348bffded61f2a0d69cca6b58b268e7462156
+    profiles: [app]
+    depends_on:
+      - roundcube
+    ports:
+      - "127.0.0.1:443:8443"
+    environment:
+      SERVER_NAME: webmail.lab.local
+      SSL_CERT_FILE: /etc/nginx/lab-certs/webmail.lab.local.crt
+      SSL_CERT_KEY_FILE: /etc/nginx/lab-certs/webmail.lab.local.key
+      SSL_OCSP_STAPLING: "off"
+      # Sous-réseau fixe du réseau observability (déclaré dans compose.observability.yml)
+      METRICS_ALLOW_FROM: 172.30.10.0/24
+      # DetectionOnly au départ, puis On une fois les faux positifs du webmail réglés
+      MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-DetectionOnly}
+      BLOCKING_PARANOIA: "1"
+      MODSEC_AUDIT_LOG: /dev/stdout
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_REQ_BODY_LIMIT: "26214400"
+    volumes:
+      - roundcube-www:/var/www/html:ro
+      - ./nginx/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./nginx/logging.conf.template:/etc/nginx/templates/conf.d/logging.conf.template:ro
+      - ./certs:/etc/nginx/lab-certs:ro
+    networks: [edge, backend, observability]
+    mem_limit: 256m
+    mem_reservation: 96m
+    cpus: 1.0
+
+  # Roundcube php-fpm (image du projet : officielle non-root + plugins maison)
+  roundcube:
+    <<: [*common, *nnp]
+    image: ${ROUNDCUBE_IMAGE:-webmail/roundcube:local}
+    build:
+      context: ../app
+    profiles: [app]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ROUNDCUBEMAIL_DB_TYPE: pgsql
+      ROUNDCUBEMAIL_DB_HOST: db
+      ROUNDCUBEMAIL_DB_PORT: "5432"
+      ROUNDCUBEMAIL_DB_USER: roundcube
+      ROUNDCUBEMAIL_DB_NAME: roundcube
+      ROUNDCUBEMAIL_DEFAULT_HOST: ssl://mailserver
+      ROUNDCUBEMAIL_DEFAULT_PORT: "993"
+      ROUNDCUBEMAIL_SMTP_SERVER: tls://mailserver
+      ROUNDCUBEMAIL_SMTP_PORT: "587"
+      ROUNDCUBEMAIL_USERNAME_DOMAIN: lab.local
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,mail_notes
+      ROUNDCUBEMAIL_SKIN: elastic
+      # Consommés à partir du bloc 4 (extension OpenTelemetry)
+      OTEL_SERVICE_NAME: roundcube
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_RESOURCE_ATTRIBUTES: service.version=${APP_VERSION:-local},deployment.environment=prod-test
+    secrets:
+      - source: db_password
+        target: roundcube_db_password
+      - source: des_key
+        target: roundcube_des_key
+    volumes:
+      - roundcube-www:/var/www/html
+      - roundcube-temp:/tmp/roundcube-temp
+      - ./roundcube/config:/var/roundcube/config:ro
+      - ./certs/ca.crt:/etc/ssl/lab/ca.crt:ro
+    networks: [backend, observability]
+    mem_limit: 384m
+    mem_reservation: 128m
+    cpus: 1.0
+
+  db:
+    <<: [*common, *nnp]
+    image: postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    profiles: [app]
+    environment:
+      POSTGRES_DB: roundcube
+      POSTGRES_USER: roundcube
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password, exporter_db_password]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roundcube -d roundcube"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [backend]
+    mem_limit: 384m
+    mem_reservation: 128m
+    cpus: 1.0
+
+  # Postfix + Dovecot. Pas de no-new-privileges : postdrop est setgid.
+  mailserver:
+    <<: *common
+    image: mailserver/docker-mailserver:16.0.1-r3@sha256:bcadff942ec7e2afe1881cada582f439f0f82d62b207f437ecafdea6a784ac4d
+    profiles: [app]
+    hostname: mail.lab.local
+    env_file: ./mailserver/mailserver.env
+    volumes:
+      - mail-data:/var/mail
+      - mail-state:/var/mail-state
+      - mail-config:/tmp/docker-mailserver
+      - ./mailserver/postfix-main.cf:/tmp/docker-mailserver/postfix-main.cf:ro
+      - ./certs:/tmp/dms/custom-certs:ro
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: "ss --listening --tcp | grep -P 'LISTEN.+:smtp' || exit 1"
+      timeout: 3s
+      retries: 0
+    stop_grace_period: 1m
+    networks: [backend, observability]
+    mem_limit: 512m
+    mem_reservation: 192m
+    cpus: 1.0
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+  observability: {}
+
+volumes:
+  roundcube-www:
+  roundcube-temp:
+  db-data:
+  mail-data:
+  mail-state:
+  mail-config:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  exporter_db_password:
+    file: ./secrets/exporter_db_password.txt
+  des_key:
+    file: ./secrets/des_key.txt

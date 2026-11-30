@@ -1,0 +1,80 @@
+{
+  "uid": "webmail-k6",
+  "title": "Tests de charge k6 — charge, CPU, RAM, temps de réponse",
+  "description": "k6 lancé avec -o experimental-prometheus-rw, K6_PROMETHEUS_RW_TREND_STATS=p(95),p(99),avg,max et --tag testid=<id>",
+  "tags": ["webmail", "k6", "charge"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": { "from": "now-30m", "to": "now" },
+  "templating": { "list": [
+    { "name": "testid", "label": "Test", "type": "query", "multi": false, "includeAll": true, "allValue": ".*",
+      "current": { "text": "All", "value": "$__all" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "query": { "query": "label_values(k6_vus, testid)", "refId": "V" }, "refresh": 2, "sort": 2 }
+  ] },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Utilisateurs virtuels", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(k6_vus{testid=~\"$testid\"})" } ],
+      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 2, "type": "stat", "title": "Requêtes par seconde", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(rate(k6_http_reqs_total{testid=~\"$testid\"}[$__rate_interval]))" } ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 1 } },
+      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 3, "type": "stat", "title": "Temps de réponse p95 (côté k6)", "gridPos": { "x": 12, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max(k6_http_req_duration_p95{testid=~\"$testid\"})" } ],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "red", "value": 1 } ] } } },
+      "options": { "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 4, "type": "stat", "title": "Requêtes en échec", "gridPos": { "x": 18, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "avg(k6_http_req_failed_rate{testid=~\"$testid\"})" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.01 }, { "color": "red", "value": 0.05 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 5, "type": "timeseries", "title": "Charge appliquée : VUs et débit", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(k6_vus{testid=~\"$testid\"})", "legendFormat": "VUs" },
+        { "refId": "B", "expr": "sum(rate(k6_http_reqs_total{testid=~\"$testid\"}[$__rate_interval]))", "legendFormat": "req/s" } ],
+      "fieldConfig": { "defaults": {}, "overrides": [
+        { "matcher": { "id": "byName", "options": "req/s" }, "properties": [ { "id": "custom.axisPlacement", "value": "right" }, { "id": "unit", "value": "reqps" } ] } ] } },
+
+    { "id": 6, "type": "timeseries", "title": "Temps de réponse : client k6 vs serveur Nginx", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "max(k6_http_req_duration_p95{testid=~\"$testid\"})", "legendFormat": "k6 p95" },
+        { "refId": "B", "expr": "max(k6_http_req_duration_p99{testid=~\"$testid\"})", "legendFormat": "k6 p99" },
+        { "refId": "C", "expr": "max(k6_http_req_duration_avg{testid=~\"$testid\"})", "legendFormat": "k6 moyenne" },
+        { "refId": "D", "expr": "webmail:http_request_duration_seconds:p95_5m", "legendFormat": "serveur p95" } ],
+      "fieldConfig": { "defaults": { "unit": "s" } } },
+
+    { "id": 7, "type": "timeseries", "title": "CPU des conteneurs pendant le test (cœurs)", "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (compose_service) (rate(container_cpu_usage_seconds_total{compose_service=~\"waf|roundcube|db|mailserver\"}[$__rate_interval]))", "legendFormat": "{{compose_service}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 2 } } },
+
+    { "id": 8, "type": "timeseries", "title": "RAM des conteneurs pendant le test", "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (compose_service) (container_memory_working_set_bytes{compose_service=~\"waf|roundcube|db|mailserver\"})", "legendFormat": "{{compose_service}}" } ],
+      "fieldConfig": { "defaults": { "unit": "bytes" } } },
+
+    { "id": 9, "type": "timeseries", "title": "Checks k6 réussis et workers php-fpm", "gridPos": { "x": 0, "y": 21, "w": 24, "h": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "avg(k6_checks_rate{testid=~\"$testid\"})", "legendFormat": "checks réussis" },
+        { "refId": "B", "expr": "sum(phpfpm_active_processes)", "legendFormat": "workers php-fpm actifs" },
+        { "refId": "C", "expr": "sum(phpfpm_listen_queue)", "legendFormat": "file php-fpm" } ],
+      "fieldConfig": { "defaults": {}, "overrides": [
+        { "matcher": { "id": "byName", "options": "checks réussis" }, "properties": [ { "id": "unit", "value": "percentunit" }, { "id": "custom.axisPlacement", "value": "right" } ] } ] } }
+  ]
+}

@@ -1,0 +1,28 @@
+# Métriques poussées par la pipeline via Pushgateway (docs/contrat-interfaces.md)
+# Les alertes issues des logs (force brute, WAF) sont dans observability/loki/rules/
+groups:
+  - name: security.alerts
+    rules:
+      - alert: NouvelleVulnCritique
+        expr: |
+          sum(appsec_findings{severity="critical", status="active"})
+          > sum(appsec_findings{severity="critical", status="active"} offset 1h)
+        labels: { severity: critical, category: security, service: pipeline }
+        annotations:
+          summary: "Nouvelle vulnérabilité critique détectée"
+          description: "{{ $value }} vulnérabilité(s) critique(s) active(s), en hausse sur 1 h. Voir DefectDojo."
+
+      - alert: VulnCritiqueActive
+        expr: sum by (scanner) (appsec_findings{severity="critical", status="active"}) > 0
+        for: 1h
+        labels: { severity: warning, category: security, service: pipeline }
+        annotations:
+          summary: "Vulnérabilité critique non traitée ({{ $labels.scanner }})"
+          description: "{{ $value }} constat(s) critique(s) {{ $labels.scanner }} toujours actif(s)."
+
+      - alert: GateSecuriteBloque
+        expr: appsec_gate_decision{decision="block"} == 1
+        labels: { severity: warning, category: security, service: pipeline }
+        annotations:
+          summary: "Politique de sécurité : {{ $labels.stage }} a bloqué la livraison"
+          description: "La dernière exécution de {{ $labels.stage }} a refusé la promotion. Voir le rapport de la pipeline."

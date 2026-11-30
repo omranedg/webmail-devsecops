@@ -1,0 +1,81 @@
+# Routage des alertes (architecture.md §7.2)
+# Secrets lus depuis observability/secrets/ (monté en /etc/alertmanager/secrets), jamais commités.
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: mailserver:587
+  smtp_from: alertmanager@lab.local
+  smtp_hello: alertmanager.lab.local
+  smtp_auth_username: alertmanager@lab.local
+  smtp_auth_password_file: /etc/alertmanager/secrets/smtp_password
+  smtp_require_tls: true
+  smtp_tls_config:
+    insecure_skip_verify: true   # certificat auto-signé du laboratoire
+
+route:
+  receiver: discord-alertes
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Sécurité : canal dédié ; les critiques partent aussi par e-mail
+    - matchers: ['category="security"']
+      receiver: discord-securite
+      routes:
+        - matchers: ['severity="critical"']
+          receiver: securite-critique
+    - matchers: ['severity="critical"']
+      receiver: critique
+      repeat_interval: 1h
+    - matchers: ['severity="warning"']
+      receiver: discord-alertes
+
+inhibit_rules:
+  # Webmail tombé : inutile d'alerter aussi sur la latence, les erreurs et les anomalies qui en découlent
+  - source_matchers: ['alertname="WebmailIndisponible"']
+    target_matchers:
+      - alertname=~"LatenceP95Elevee|TauxErreurs5xxEleve|SLOBurnRateRapide|SLOBurnRateLent|SLOLatenceBurnRate|AnomalieTrafic|AnomalieLatence"
+    equal: [service]
+  # Une alerte critique masque l'avertissement de même nom
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [alertname, service]
+
+receivers:
+  - name: discord-alertes
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/secrets/discord_alertes_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}• {{ .Annotations.summary }} — {{ .Annotations.description }}{{ "\n" }}{{ end }}'
+
+  - name: critique
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/secrets/discord_critique_url
+        send_resolved: true
+        title: '[CRITIQUE {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}• {{ .Annotations.summary }} — {{ .Annotations.description }}{{ "\n" }}{{ end }}'
+    email_configs:
+      - to: admin@lab.local
+        send_resolved: true
+        headers:
+          Subject: '[CRITIQUE {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+
+  - name: discord-securite
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/secrets/discord_securite_url
+        send_resolved: true
+        title: '[SÉCURITÉ {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}• {{ .Annotations.summary }} — {{ .Annotations.description }}{{ "\n" }}{{ end }}'
+
+  - name: securite-critique
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/secrets/discord_securite_url
+        send_resolved: true
+        title: '[SÉCURITÉ CRITIQUE {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}• {{ .Annotations.summary }} — {{ .Annotations.description }}{{ "\n" }}{{ end }}'
+    email_configs:
+      - to: admin@lab.local
+        send_resolved: true
+        headers:
+          Subject: '[SÉCURITÉ CRITIQUE {{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'

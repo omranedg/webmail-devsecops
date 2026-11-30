@@ -1,0 +1,19 @@
+{
+    "name": "webmail-lab/webmail-devsecops",
+    "description": "Outillage de développement du projet (tests du plugin mail_notes).",
+    "type": "project",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

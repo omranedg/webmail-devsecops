@@ -1,0 +1,85 @@
+{
+  "uid": "webmail-overview",
+  "title": "Vue d'ensemble — Webmail",
+  "tags": ["webmail", "supervision"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "annotations": { "list": [
+    { "name": "Déploiements", "enable": true, "iconColor": "purple",
+      "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+      "target": { "type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100 } }
+  ] },
+  "templating": { "list": [] },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Webmail (sonde)", "gridPos": { "x": 0, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "min(probe_success{probe=\"login_page\"})" } ],
+      "fieldConfig": { "defaults": {
+        "mappings": [ { "type": "value", "options": { "0": { "text": "HORS SERVICE", "color": "red" }, "1": { "text": "EN SERVICE", "color": "green" } } } ],
+        "color": { "mode": "thresholds" },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 2, "type": "stat", "title": "Disponibilité 7 j (objectif 99,5 %)", "gridPos": { "x": 4, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "webmail:slo_availability:ratio_7d" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0.99 }, { "color": "green", "value": 0.995 } ] } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 3, "type": "stat", "title": "Latence p95", "gridPos": { "x": 8, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "webmail:http_request_duration_seconds:p95_5m" } ],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "red", "value": 1 } ] } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 4, "type": "stat", "title": "Erreurs 5xx", "gridPos": { "x": 12, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "webmail:http_errors_5xx:ratio_rate5m or vector(0)" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 0.01 }, { "color": "red", "value": 0.05 } ] } } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 5, "type": "stat", "title": "Vulnérabilités critiques actives", "gridPos": { "x": 16, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(appsec_findings{severity=\"critical\", status=\"active\"}) or vector(0)" } ],
+      "fieldConfig": { "defaults": { "unit": "none",
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 6, "type": "stat", "title": "Version déployée", "gridPos": { "x": 20, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "deploy_info", "legendFormat": "{{version}}", "instant": true } ],
+      "options": { "textMode": "name", "colorMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 7, "type": "timeseries", "title": "Requêtes par seconde, par classe de statut", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (status_class) (rate(webmail_http_requests_total[$__rate_interval]))", "legendFormat": "{{status_class}}" } ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "stacking": { "mode": "normal" }, "fillOpacity": 20 } } } },
+
+    { "id": 8, "type": "timeseries", "title": "Temps de réponse p50 / p95 / p99", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.50, sum by (le) (rate(webmail_http_request_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(webmail_http_request_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "p95" },
+        { "refId": "C", "expr": "histogram_quantile(0.99, sum by (le) (rate(webmail_http_request_duration_seconds_bucket[$__rate_interval])))", "legendFormat": "p99" } ],
+      "fieldConfig": { "defaults": { "unit": "s" } } },
+
+    { "id": 9, "type": "timeseries", "title": "CPU par conteneur (% de la limite)", "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "container:cpu_usage:ratio_limit", "legendFormat": "{{compose_service}}" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1 } } },
+
+    { "id": 10, "type": "table", "title": "Alertes en cours (règles Prometheus)", "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "ALERTS{alertstate=\"firing\"}", "instant": true, "format": "table" } ],
+      "transformations": [ { "id": "organize", "options": {
+        "excludeByName": { "Time": true, "Value": true, "__name__": true, "alertstate": true, "env": true, "project": true },
+        "renameByName": { "alertname": "Alerte", "severity": "Sévérité", "service": "Service" } } } ] }
+  ]
+}

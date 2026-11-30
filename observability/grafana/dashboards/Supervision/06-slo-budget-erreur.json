@@ -1,0 +1,67 @@
+{
+  "uid": "webmail-slo",
+  "title": "SLO & budget d'erreur",
+  "tags": ["webmail", "slo"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Disponibilité 7 j (SLO 99,5 %)", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "webmail:slo_availability:ratio_7d" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 3,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.995 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 2, "type": "gauge", "title": "Budget d'erreur restant (disponibilité)", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "clamp(webmail:slo_availability:error_budget_remaining, -1, 1)" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": -1, "max": 1,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "orange", "value": 0 }, { "color": "green", "value": 0.25 } ] } } } },
+
+    { "id": 3, "type": "stat", "title": "Requêtes < 0,8 s sur 1 h (SLO 95 %)", "gridPos": { "x": 12, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "1 - webmail:slo_latency:ratio_rate1h" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.95 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 4, "type": "stat", "title": "Réponses sans 5xx sur 6 h (SLO 99 %)", "gridPos": { "x": 18, "y": 0, "w": 6, "h": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "1 - (webmail:slo_errors:ratio_rate6h or vector(0))" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2,
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.99 } ] } } },
+      "options": { "colorMode": "background", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 5, "type": "timeseries", "title": "Taux de consommation du budget (erreurs) — seuil 14,4x", "gridPos": { "x": 0, "y": 6, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "webmail:slo_errors:ratio_rate5m / 0.01", "legendFormat": "fenêtre 5 min" },
+        { "refId": "B", "expr": "webmail:slo_errors:ratio_rate1h / 0.01", "legendFormat": "fenêtre 1 h" },
+        { "refId": "C", "expr": "webmail:slo_errors:ratio_rate6h / 0.01", "legendFormat": "fenêtre 6 h" } ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 1,
+        "custom": { "thresholdsStyle": { "mode": "line" } },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "orange", "value": 6 }, { "color": "red", "value": 14.4 } ] } } } },
+
+    { "id": 6, "type": "timeseries", "title": "Disponibilité glissante 1 h (sonde)", "gridPos": { "x": 12, "y": 6, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "webmail:slo_availability:ratio_1h", "legendFormat": "disponibilité 1 h" } ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1,
+        "custom": { "thresholdsStyle": { "mode": "line" } },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 0.995 } ] } } } },
+
+    { "id": 7, "type": "timeseries", "title": "Détection d'anomalies : scores z (|z| > 3 = anomalie)", "gridPos": { "x": 0, "y": 14, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "webmail:http_requests:zscore_1h", "legendFormat": "débit" },
+        { "refId": "B", "expr": "webmail:http_latency_p95:zscore_1h", "legendFormat": "latence p95" },
+        { "refId": "C", "expr": "webmail:http_errors:zscore_1h", "legendFormat": "erreurs 5xx" } ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 1,
+        "custom": { "thresholdsStyle": { "mode": "line+area" } },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 3 } ] } } } }
+  ]
+}

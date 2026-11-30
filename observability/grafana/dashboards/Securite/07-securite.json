@@ -1,0 +1,66 @@
+{
+  "uid": "webmail-security",
+  "title": "Sécurité — pipeline, WAF et authentification",
+  "tags": ["webmail", "securite", "devsecops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": { "list": [] },
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Constats actifs par sévérité (dernière pipeline)", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (severity) (appsec_findings{status=\"active\"})", "legendFormat": "{{severity}}" } ],
+      "fieldConfig": { "defaults": { "unit": "none" }, "overrides": [
+        { "matcher": { "id": "byName", "options": "critical" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }, { "id": "displayName", "value": "Critique" } ] },
+        { "matcher": { "id": "byName", "options": "high" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }, { "id": "displayName", "value": "Haute" } ] },
+        { "matcher": { "id": "byName", "options": "medium" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } }, { "id": "displayName", "value": "Moyenne" } ] },
+        { "matcher": { "id": "byName", "options": "low" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }, { "id": "displayName", "value": "Faible" } ] } ] },
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 2, "type": "table", "title": "Décisions des gates", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "appsec_gate_decision == 1", "instant": true, "format": "table" } ],
+      "transformations": [ { "id": "organize", "options": {
+        "excludeByName": { "Time": true, "Value": true, "__name__": true, "job": true, "instance": true, "env": true, "project": true },
+        "renameByName": { "stage": "Gate", "decision": "Décision" } } } ] },
+
+    { "id": 3, "type": "timeseries", "title": "Constats actifs par scanner", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (scanner) (appsec_findings{status=\"active\"})", "legendFormat": "{{scanner}}" } ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter" } } } },
+
+    { "id": 4, "type": "timeseries", "title": "Requêtes bloquées par le WAF (403 ModSecurity)", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "sum(count_over_time({service=\"waf\", log_type=\"modsec_audit\"} | json http_code=\"transaction.response.http_code\" | http_code = \"403\" [$__auto]))", "legendFormat": "bloquées" } ],
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "fillOpacity": 70 }, "color": { "mode": "fixed", "fixedColor": "red" } } } },
+
+    { "id": 5, "type": "bargauge", "title": "Règles CRS les plus déclenchées", "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "queryType": "instant", "expr": "topk(10, sum by (rule) (count_over_time({service=\"waf\", log_type=\"modsec_audit\"} | json rule=\"transaction.messages[0].details.ruleId\" | rule != \"\" [$__range])))", "legendFormat": "règle {{rule}}" } ],
+      "options": { "orientation": "horizontal", "displayMode": "basic", "reduceOptions": { "calcs": ["lastNotNull"] } } },
+
+    { "id": 6, "type": "timeseries", "title": "Échecs de connexion par minute", "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "sum(count_over_time({service=\"roundcube\"} |= \"Failed login for\" [1m]))", "legendFormat": "échecs" } ],
+      "fieldConfig": { "defaults": { "custom": { "thresholdsStyle": { "mode": "line" } },
+        "thresholds": { "mode": "absolute", "steps": [ { "color": "transparent", "value": null }, { "color": "red", "value": 10 } ] } } } },
+
+    { "id": 7, "type": "table", "title": "IP sources des échecs de connexion", "gridPos": { "x": 0, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "queryType": "instant", "expr": "topk(10, sum by (client_ip) (count_over_time({service=\"roundcube\"} |= \"Failed login for\" | regexp \"from (?P<client_ip>[0-9a-fA-F:.]+)\" [$__range])))" } ],
+      "transformations": [ { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "client_ip": "IP", "Value #A": "Échecs" } } } ] },
+
+    { "id": 8, "type": "timeseries", "title": "Réponses 4xx (scans DAST visibles)", "gridPos": { "x": 8, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum(rate(webmail_http_requests_total{status_class=\"4xx\"}[$__rate_interval]))", "legendFormat": "4xx/s" } ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } } },
+
+    { "id": 9, "type": "logs", "title": "Audit ModSecurity", "gridPos": { "x": 16, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [ { "refId": "A", "expr": "{service=\"waf\", log_type=\"modsec_audit\"}" } ],
+      "options": { "showTime": true, "wrapLogMessage": true, "prettifyLogMessage": true, "sortOrder": "Descending" } }
+  ]
+}

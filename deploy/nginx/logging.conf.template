@@ -1,0 +1,27 @@
+# Journal d'accès JSON, une ligne par requête, sur la sortie standard.
+# Format fixé par docs/contrat-interfaces.md : Alloy en extrait les labels pour Loki.
+
+# trace_id issu de l'en-tête W3C traceparent (ajouté par le SDK Faro sur les appels XHR/fetch)
+map $http_traceparent $trace_id {
+    default "";
+    "~^[0-9a-f]{2}-(?<tid>[0-9a-f]{32})-" $tid;
+}
+
+log_format webmail_json escape=json '{'
+    '"ts":"$time_iso8601",'
+    '"remote_addr":"$remote_addr",'
+    '"method":"$request_method",'
+    '"uri":"$uri",'
+    '"status":$status,'
+    '"request_time":$request_time,'
+    '"upstream_time":"$upstream_response_time",'
+    '"bytes_sent":$bytes_sent,'
+    '"user_agent":"$http_user_agent",'
+    '"rc_task":"$arg__task",'
+    '"rc_action":"$arg__action",'
+    '"trace_id":"$trace_id",'
+    '"request_id":"$request_id"'
+'}';
+
+access_log /dev/stdout webmail_json;
+error_log /dev/stderr warn;

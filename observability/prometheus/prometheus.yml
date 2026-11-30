@@ -1,0 +1,91 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    env: prod-test
+    project: webmail
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # --- Stack d'observabilité ---
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"], labels: { service: prometheus } }]
+  - job_name: alertmanager
+    static_configs: [{ targets: ["alertmanager:9093"], labels: { service: alertmanager } }]
+  - job_name: loki
+    static_configs: [{ targets: ["loki:3100"], labels: { service: loki } }]
+  - job_name: tempo
+    static_configs: [{ targets: ["tempo:3200"], labels: { service: tempo } }]
+  # Alloy expose aussi webmail_http_* (dérivées des logs Nginx) : pas de label "service"
+  # statique ici pour ne pas écraser service="waf" porté par ces séries.
+  - job_name: alloy
+    static_configs: [{ targets: ["alloy:12345"] }]
+  - job_name: grafana
+    static_configs: [{ targets: ["grafana:3000"], labels: { service: grafana } }]
+
+  # Métriques poussées par la pipeline (appsec_findings, appsec_gate_decision, deploy_info)
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs: [{ targets: ["pushgateway:9091"], labels: { service: pipeline } }]
+
+  # --- Infrastructure ---
+  - job_name: node
+    static_configs: [{ targets: ["node-exporter:9100"], labels: { service: host } }]
+  - job_name: cadvisor
+    scrape_interval: 15s
+    static_configs: [{ targets: ["cadvisor:8080"], labels: { service: containers } }]
+    metric_relabel_configs:
+      # Ne garder que les conteneurs du projet + les séries racine
+      - source_labels: [container_label_com_docker_compose_service]
+        target_label: compose_service
+      - regex: "container_label_com_docker_compose_(service|project)"
+        action: labeldrop
+
+  # --- Middleware applicatif ---
+  - job_name: nginx
+    static_configs: [{ targets: ["nginx-exporter:9113"], labels: { service: waf } }]
+  - job_name: phpfpm
+    static_configs: [{ targets: ["phpfpm-exporter:9253"], labels: { service: roundcube } }]
+  - job_name: postgres
+    static_configs: [{ targets: ["postgres-exporter:9187"], labels: { service: db } }]
+
+  # --- Sondes synthétiques (blackbox) ---
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params: { module: [http_webmail] }
+    static_configs:
+      - targets: ["https://waf:8443/?_task=login"]   # WAF non-root : TLS sur 8443 dans Docker
+        labels: { service: webmail, probe: login_page }
+    relabel_configs: &bb_relabel
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: blackbox-imap
+    metrics_path: /probe
+    params: { module: [imap_tls] }
+    static_configs:
+      - targets: ["mailserver:993"]
+        labels: { service: mailserver, probe: imap }
+    relabel_configs: *bb_relabel
+
+  - job_name: blackbox-smtp
+    metrics_path: /probe
+    params: { module: [smtp_starttls] }
+    static_configs:
+      - targets: ["mailserver:587"]
+        labels: { service: mailserver, probe: smtp }
+    relabel_configs: *bb_relabel
+
+  - job_name: blackbox-exporter
+    static_configs: [{ targets: ["blackbox:9115"], labels: { service: blackbox } }]

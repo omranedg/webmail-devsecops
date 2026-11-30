@@ -1,0 +1,9 @@
+{
+    "name": "webmail-lab/mail_notes",
+    "type": "roundcube-plugin",
+    "description": "Notes privées attachées aux e-mails (plugin du projet DevSecOps).",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.2"
+    }
+}

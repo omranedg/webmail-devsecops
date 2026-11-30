@@ -1,0 +1,42 @@
+# Détection d'anomalies par score z (architecture.md §7.4)
+# z = (valeur - moyenne 1h) / écart-type 1h ; anomalie si |z| > 3 pendant 10 min
+groups:
+  - name: anomalies.recording
+    interval: 30s
+    rules:
+      - record: webmail:http_requests:zscore_1h
+        expr: |
+          (webmail:http_requests:rate5m - avg_over_time(webmail:http_requests:rate5m[1h]))
+          / stddev_over_time(webmail:http_requests:rate5m[1h])
+      - record: webmail:http_latency_p95:zscore_1h
+        expr: |
+          (webmail:http_request_duration_seconds:p95_5m - avg_over_time(webmail:http_request_duration_seconds:p95_5m[1h]))
+          / stddev_over_time(webmail:http_request_duration_seconds:p95_5m[1h])
+      - record: webmail:http_errors:zscore_1h
+        expr: |
+          (webmail:http_errors_5xx:ratio_rate5m - avg_over_time(webmail:http_errors_5xx:ratio_rate5m[1h]))
+          / stddev_over_time(webmail:http_errors_5xx:ratio_rate5m[1h])
+
+  - name: anomalies.alerts
+    rules:
+      - alert: AnomalieTrafic
+        # garde-fou : écart-type non nul et trafic minimal pour éviter les faux positifs à vide
+        expr: |
+          abs(webmail:http_requests:zscore_1h) > 3
+          and stddev_over_time(webmail:http_requests:rate5m[1h]) > 0.01
+          and webmail:http_requests:rate5m > 0.2
+        for: 10m
+        labels: { severity: warning, service: webmail }
+        annotations:
+          summary: "Trafic anormal (score z = {{ $value | printf \"%.1f\" }})"
+          description: "Le débit s'écarte de plus de 3 écarts-types de sa moyenne sur 1 h."
+
+      - alert: AnomalieLatence
+        expr: |
+          webmail:http_latency_p95:zscore_1h > 3
+          and webmail:http_request_duration_seconds:p95_5m > 0.3
+        for: 10m
+        labels: { severity: warning, service: webmail }
+        annotations:
+          summary: "Latence anormale (score z = {{ $value | printf \"%.1f\" }})"
+          description: "La latence p95 est anormalement haute par rapport à la dernière heure."
