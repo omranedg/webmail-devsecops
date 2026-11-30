@@ -1,0 +1,30 @@
+{
+    "name": "webmail-lab/roundcube-otel",
+    "description": "SDK OpenTelemetry chargé avant Roundcube (auto_prepend_file) : traces OTLP vers Alloy, auto-instrumentation PDO. Installé dans /opt/otel, séparé du vendor/ de Roundcube.",
+    "type": "project",
+    "license": "Apache-2.0",
+    "require": {
+        "php": "~8.4.0",
+        "ext-opentelemetry": "*",
+        "open-telemetry/sdk": "^1.0",
+        "open-telemetry/exporter-otlp": "^1.0",
+        "open-telemetry/opentelemetry-auto-pdo": "*",
+        "guzzlehttp/guzzle": "7.16.0",
+        "guzzlehttp/psr7": "2.13.2",
+        "guzzlehttp/promises": "2.6.0",
+        "psr/http-client": "1.0.3",
+        "psr/http-factory": "1.1.0",
+        "psr/http-message": "2.0",
+        "psr/event-dispatcher": "1.0.0",
+        "symfony/deprecation-contracts": "v3.7.1"
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true,
+        "allow-plugins": {
+            "php-http/discovery": true,
+            "tbachert/spi": true
+        }
+    },
+    "_commentaire": "Les versions fixées de guzzle, psr/* et symfony/deprecation-contracts sont celles du composer.lock de Roundcube 1.7.5 : le chargeur de /opt/otel passe en premier, il doit fournir exactement le même code."
+}

@@ -72,12 +72,23 @@ services:
       ROUNDCUBEMAIL_SMTP_SERVER: tls://mailserver
       ROUNDCUBEMAIL_SMTP_PORT: "587"
       ROUNDCUBEMAIL_USERNAME_DOMAIN: lab.local
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,mail_notes
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,mail_notes,observability
       ROUNDCUBEMAIL_SKIN: elastic
-      # Consommés à partir du bloc 4 (extension OpenTelemetry)
+      # Traces OpenTelemetry (app/otel/bootstrap.php + plugin observability) et RUM Faro
+      APP_VERSION: ${APP_VERSION:-local}
+      APP_ENVIRONMENT: prod-test
+      # Le SDK est construit par app/otel/bootstrap.php (générateur d'identifiants, nettoyage SQL)
+      OTEL_PHP_AUTOLOAD_ENABLED: "false"
       OTEL_SERVICE_NAME: roundcube
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_PROPAGATORS: tracecontext
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # Export synchrone en fin de requête : si Alloy est arrêté, on perd la trace, pas 10 s par page
+      OTEL_EXPORTER_OTLP_TIMEOUT: "500"
+      OTEL_PHP_DEBUG_SCOPES_DISABLED: "true"
       OTEL_RESOURCE_ATTRIBUTES: service.version=${APP_VERSION:-local},deployment.environment=prod-test
     secrets:
       - source: db_password

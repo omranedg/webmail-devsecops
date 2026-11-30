@@ -63,7 +63,12 @@ services:
       - --storage.path=/alertmanager
     volumes:
       - ../observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - ../observability/secrets:/etc/alertmanager/secrets:ro
+      # Fichier par fichier : observability/secrets/ est en 0700 et Alertmanager tourne en "nobody",
+      # il ne pourrait pas traverser le dossier monté en entier (fichiers en 0644, voir gen-secrets.sh).
+      - ../observability/secrets/smtp_password:/etc/alertmanager/secrets/smtp_password:ro
+      - ../observability/secrets/discord_alertes_url:/etc/alertmanager/secrets/discord_alertes_url:ro
+      - ../observability/secrets/discord_critique_url:/etc/alertmanager/secrets/discord_critique_url:ro
+      - ../observability/secrets/discord_securite_url:/etc/alertmanager/secrets/discord_securite_url:ro
       - alertmanager-data:/alertmanager
     ports: ["127.0.0.1:9093:9093"]   # SMTP vers mailserver:587 via le réseau observability
     mem_limit: 64m

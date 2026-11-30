@@ -33,7 +33,7 @@ Nom d'hôte public du webmail : `webmail.lab.local` (certificat local).
 
 - **Nginx access log**, une ligne JSON par requête :
   `ts, remote_addr, method, uri, status, request_time, upstream_time, bytes_sent, user_agent, rc_task, rc_action, trace_id`
-  (`rc_task` = `$arg__task`, `rc_action` = `$arg__action`, `trace_id` extrait de `traceparent`)
+  (`rc_task` = `$arg__task`, `rc_action` = `$arg__action`, `trace_id` = celui du `traceparent` reçu s'il est valide, sinon `$request_id`. Ce même identifiant est transmis à PHP dans `HTTP_TRACEPARENT` : chaque ligne d'accès vers `index.php` pointe donc vers sa trace Tempo)
 - **Audit ModSecurity** : JSON sur stdout (`MODSEC_AUDIT_LOG_FORMAT=JSON`, `MODSEC_AUDIT_LOG=/dev/stdout`)
 - **Roundcube** : `log_driver = 'stdout'`, `log_logins = true`. Les échecs de connexion contiennent la chaîne `Failed login for` et l'IP source.
 - **Mailserver** : logs Postfix/Dovecot sur stdout (comportement par défaut de docker-mailserver)
@@ -43,7 +43,8 @@ Nom d'hôte public du webmail : `webmail.lab.local` (certificat local).
 
 - OTLP : `http://alloy:4318` (HTTP) et `alloy:4317` (gRPC)
 - Variables côté Roundcube : `OTEL_SERVICE_NAME=roundcube`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, `OTEL_RESOURCE_ATTRIBUTES=service.version=<digest>,deployment.environment=prod-test`
-- Faro : le navigateur envoie à `https://webmail.lab.local/faro/collect` (même origine). `waf` relaie vers `http://alloy:12347/collect`.
+- Instrumentation PHP : extension PECL `opentelemetry` + SDK dans `/opt/otel` (`app/otel/`), chargé par `auto_prepend_file`. `bootstrap.php` ouvre le span racine SERVER de chaque requête `index.php` ; le plugin `observability` le renomme `<MÉTHODE> <tâche>/<action>` et ajoute `roundcube.login` (IMAP) et `roundcube.send` (SMTP). Les requêtes SQL sont tracées par l'auto-instrumentation PDO. Aucune adresse e-mail ni aucun contenu de message dans les spans.
+- Faro : SDK `@grafana/faro-web-sdk` 2.15.0 servi par le plugin (`plugins/observability/js/`, pas de CDN). Le navigateur envoie à `https://webmail.lab.local/faro/collect` (même origine). `waf` relaie vers `http://alloy:12347/collect`.
 
 ## Métriques poussées par la pipeline (Pushgateway `http://pushgateway:9091`)
 

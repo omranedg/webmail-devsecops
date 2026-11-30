@@ -80,6 +80,9 @@ server {
         fastcgi_param HTTPS on;
         fastcgi_param HTTP_PROXY "";
         fastcgi_param HTTP_X_REQUEST_ID $request_id;
+        # Identifiant de la trace PHP (voir logging.conf.template). Sans préfixe HTTP_ : un client
+        # ne peut pas l'injecter par un en-tête.
+        fastcgi_param WEBMAIL_REQUEST_ID $request_id;
         fastcgi_read_timeout 120s;
         fastcgi_buffer_size 32k;
         fastcgi_buffers 16 16k;

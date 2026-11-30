@@ -1,10 +1,13 @@
 # Journal d'accès JSON, une ligne par requête, sur la sortie standard.
 # Format fixé par docs/contrat-interfaces.md : Alloy en extrait les labels pour Loki.
 
-# trace_id issu de l'en-tête W3C traceparent (ajouté par le SDK Faro sur les appels XHR/fetch)
+# Corrélation logs ↔ traces : le trace_id écrit ici est celui de la trace PHP de la même requête.
+# - le navigateur envoie un traceparent W3C valide (SDK Faro) : PHP poursuit cette trace ;
+# - sinon PHP démarre une trace dont l'identifiant est $request_id (32 caractères hexadécimaux),
+#   reçu dans le paramètre FastCGI WEBMAIL_REQUEST_ID (voir app/otel/bootstrap.php).
 map $http_traceparent $trace_id {
-    default "";
-    "~^[0-9a-f]{2}-(?<tid>[0-9a-f]{32})-" $tid;
+    default $request_id;
+    "~^00-(?<tid>[0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$" $tid;
 }
 
 log_format webmail_json escape=json '{'

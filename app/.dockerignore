@@ -1,3 +1,6 @@
 **/*.md
 **/tests/
 **/.git*
+# Le SDK OpenTelemetry est installé dans l'image depuis composer.lock, jamais copié depuis le poste
+otel/vendor/
+**/.phpunit.cache/
