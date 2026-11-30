@@ -6,9 +6,10 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-11-30
-- **Bloc en cours :** Bloc 0 (poste) — Blocs 1, 4 et 5 écrits, jamais exécutés
-- **Bloqué par :** compte GitHub + identité git (nom, e-mail) à fournir avant le premier commit
-- **Rien n'a encore tourné** : Docker est prêt (WSL), mais la stack n'a pas encore été démarrée. Validé sans Docker : syntaxe YAML et bash, `promtool check config/rules`, `promtool test rules`, `amtool check-config`. Les tests PHPUnit sont écrits mais pas encore exécutés (pas de PHP sur Windows).
+- **Bloc en cours :** Bloc 0 (dépôt GitHub) et Bloc 1 (accès navigateur) ; Blocs 4-5 démarrés, à vérifier en détail
+- **Bloqué par :** connexion `gh auth login` (dans Ubuntu) pour créer le dépôt GitHub et pousser
+- **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). La copie `C:\Users\omran\webmail-devsecops` est obsolète.
+- **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 13/13.
 
 ## Décisions prises
 
@@ -25,7 +26,7 @@
 
 - [ ] Taille de l'équipe, et qui prend quel bloc
 - [ ] Date de rendu / soutenance
-- [ ] Compte GitHub à utiliser pour le dépôt
+- [x] Compte GitHub : `omranedg` (dépôt `omranedg/webmail-devsecops`)
 - [ ] Canal de notification : Discord (par défaut) ou Telegram
 
 ---
@@ -44,12 +45,15 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** `docker run hello-world` fonctionne dans WSL et un workflow de test tourne sur les deux types de runner.
 
-### Bloc 1 — Application cible ✍️ écrit, à exécuter
+### Bloc 1 — Application cible ✅ fonctionne (reste : accès navigateur)
 - [x] `compose.app.yml` : Nginx + ModSecurity/CRS 4.25 LTS, Roundcube 1.7.5 non-root, PostgreSQL 17, docker-mailserver 16 (images épinglées par digest)
 - [x] TLS local (`scripts/gen-certs.sh`), secrets (`scripts/gen-secrets.sh`), comptes de test (`scripts/seed-mail-users.sh`)
 - [x] Plugin `mail_notes` (requêtes paramétrées, sortie échappée, entrées validées) + 13 tests PHPUnit
 - [x] Durcissement : non-root, `no-new-privileges`, limites mémoire/CPU, réseau `backend` interne, relais Internet coupé dans Postfix
-- [ ] Premier `up`, puis lancer les tests PHPUnit dans un conteneur
+- [x] Premier `up` (18 services). Correction : racine Nginx sur `public_html/` (Roundcube ≥ 1.6, ressources via `static.php`), 404 sur les chemins inconnus
+- [x] PHPUnit 13/13 dans un conteneur `composer:2` (`composer.lock` ajouté)
+- [x] `scripts/smoke-webmail.sh` : alice → bob via Roundcube, note enregistrée puis relue échappée
+- [ ] Accès depuis le navigateur Windows : `webmail.lab.local` dans le fichier hosts + import de `ca.crt`
 
 **Terminé quand :** deux utilisateurs de test s'envoient un e-mail et y attachent une note via `https://webmail.lab.local`.
 
@@ -116,3 +120,5 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Lecture du cahier des charges, choix de Roundcube, architecture v1 (`docs/architecture.md`), feuille de route |
 | 2026-11-30 | Git + WSL installés. Contrat d'interfaces. Bloc 1 écrit (stack app + plugin + tests). Blocs 4-5 écrits en parallèle par une seconde session. Corrections : ports non-root du WAF, sous-réseau fixe pour les métriques, mot de passe de l'exporter Postgres passé en secret. |
 | 2026-11-30 | Après redémarrage : Ubuntu 24.04 installé dans WSL2, Docker Engine + Compose installés, `docker run hello-world` OK. `.wslconfig` passé de 5 Go/2 CPU à 8 Go/6 CPU (ancienne version : `~/.wslconfig.bak-2026-11-23`). |
+| 2026-11-30 | Dépôt git initialisé (branche `main`, identité locale au dépôt avec l'adresse no-reply GitHub). Scan Gitleaks : aucune fuite. Premier commit (67 fichiers, fins de ligne LF). GitHub CLI 2.106 installé. |
+| 2026-11-30 | Dépôt déplacé dans WSL (`~/webmail-devsecops`). Secrets + certificats générés, premier démarrage : 18 services, cibles Prometheus toutes `UP`. Corrections : racine Nginx `public_html/`, comptes de messagerie créés. PHPUnit 13/13. Nouveau `scripts/smoke-webmail.sh` (critère du bloc 1 vérifié en ligne de commande). |

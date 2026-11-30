@@ -31,7 +31,11 @@ server {
     ssl_session_cache shared:WebmailTLS:10m;
     ssl_session_tickets off;
 
-    root /var/www/html;
+    # Roundcube >= 1.6 : seule la racine publique est exposée (index.php, static.php).
+    # config/, vendor/, logs/, temp/, SQL/… sont hors de la racine web, donc inatteignables.
+    # Les ressources (skins, plugins, JS) passent par /static.php/<chemin>, qui applique sa
+    # propre liste blanche d'extensions et refuse tout chemin hors skins/, plugins/ et program/js/.
+    root /var/www/html/public_html;
     index index.php;
     client_max_body_size 25m;
 
@@ -54,22 +58,25 @@ server {
         proxy_set_header Host $host;
     }
 
-    # Fichiers internes de Roundcube et des plugins : jamais servis
-    location ~ /\.                                                     { deny all; }
-    location ~ ^/(bin|config|installer|logs|SQL|temp|tests|vendor)(/|$) { deny all; }
-    location ~ ^/program/(include|lib|localization|steps)/            { deny all; }
-    location ~ ^/plugins/[^/]+/((bin|lib|SQL|tests)/|config\.inc\.php) { deny all; }
-    location ~* \.(dist|inc|lock|log|md|sh|sql|txt)$                   { deny all; }
-    location ~* ^/composer\.json$                                      { deny all; }
+    # Fichiers cachés (.htaccess) et installeur : jamais servis
+    location ~ /\.                     { deny all; }
+    location = /installer.php          { deny all; }
+    location = /favicon.ico            { rewrite ^ /static.php/skins/elastic/images/favicon.ico last; }
 
+    # "/" passe par la directive index (→ /index.php) ; tout autre chemin inconnu renvoie 404
+    # au lieu de la page de connexion (évite les faux positifs de ZAP sur /config/…, /composer.json).
     location / {
-        try_files $uri $uri/ /index.php$is_args$args;
+        try_files $uri $uri/ =404;
     }
 
-    location ~ \.php$ {
-        try_files $uri =404;
+    # Seuls index.php et static.php sont exécutés ; static.php reçoit le chemin en PATH_INFO.
+    location ~ ^/(index|static)\.php(/|$) {
+        fastcgi_split_path_info ^(/(?:index|static)\.php)(/.*)$;
+        try_files $fastcgi_script_name =404;
+        set $path_info $fastcgi_path_info;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param PATH_INFO $path_info;
         fastcgi_param HTTPS on;
         fastcgi_param HTTP_PROXY "";
         fastcgi_param HTTP_X_REQUEST_ID $request_id;
@@ -79,10 +86,5 @@ server {
         # Résolution à chaque requête : Roundcube peut être recréé sans redémarrer Nginx
         set $php_upstream roundcube:9000;
         fastcgi_pass $php_upstream;
-    }
-
-    location ~* \.(?:css|js|mjs|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)$ {
-        try_files $uri =404;
-        expires 7d;
     }
 }
