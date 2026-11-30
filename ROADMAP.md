@@ -6,8 +6,8 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-11-30
-- **Bloc en cours :** Bloc 2 (CI sécurité). Bloc 4 terminé ; Bloc 5 vérifié sauf Discord (webhooks à fournir)
-- **Bloqué par :** rien. Dépôt public : https://github.com/omranedg/webmail-devsecops
+- **Bloc en cours :** Bloc 2 (CI sécurité), écrit et validé en local, **en pause** sur la branche `bloc2-ci-securite` (non poussée)
+- **Bloqué par :** le jeton `gh` n'a pas la portée `workflow` (`gh auth refresh -s workflow`) : GitHub refuse le push d'un fichier de workflow sans elle. Dépôt public : https://github.com/omranedg/webmail-devsecops
 - **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). L'ancienne copie Windows a été supprimée.
 - **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki.
 
@@ -58,11 +58,13 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 **Terminé quand :** deux utilisateurs de test s'envoient un e-mail et y attachent une note via `https://webmail.lab.local`.
 
 ### Bloc 2 — CI sécurité
-- [ ] Jobs : PHPUnit, Gitleaks, Semgrep (+ règles maison), Trivy fs/config, Hadolint
-- [ ] Build de l'image + scan Trivy + SBOM
-- [ ] Normalisation des constats + politique Conftest + `exceptions.yaml`
-- [ ] SARIF dans l'onglet Security, commentaire automatique sur la PR
-- [ ] Pre-commit (Gitleaks, Semgrep)
+- [x] Jobs : PHPUnit, Gitleaks, Semgrep (+ règles maison), Trivy fs/config, Hadolint (images Docker épinglées par digest, actions par SHA)
+- [x] Build de l'image + scan Trivy + SBOM CycloneDX (`apk upgrade` dans l'image : 86 CVE Alpine → 0)
+- [x] Normalisation des constats + politique Conftest (12 tests) + `exceptions.yaml` + CISA KEV — validé en local : bloque l'ancienne image, accepte la nouvelle
+- [ ] SARIF dans l'onglet Security, commentaire automatique sur la PR (écrits, à vérifier au premier passage sur GitHub)
+- [x] Pre-commit (Gitleaks, Semgrep, hygiène) installé dans WSL ; Dependabot ; modèle de PR
+- [ ] `security-gate` en check obligatoire sur `main`
+- [ ] Démonstration S1 : branche `demo/s1-sqli`, PR bloquée
 
 **Terminé quand :** une PR contenant une SQLi volontaire est bloquée avec un rapport lisible (scénario S1).
 
@@ -131,3 +133,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Dépôt déplacé dans WSL (`~/webmail-devsecops`). Secrets + certificats générés, premier démarrage : 18 services, cibles Prometheus toutes `UP`. Corrections : racine Nginx `public_html/`, comptes de messagerie créés. PHPUnit 13/13. Nouveau `scripts/smoke-webmail.sh` (critère du bloc 1 vérifié en ligne de commande). |
 | 2026-11-30 | Connexion `gh` dans Ubuntu, dépôt public créé et poussé, `main` protégée. Fichier hosts + CA importée côté Windows : connexion d'alice dans le navigateur OK. Bloc 1 terminé. |
 | 2026-11-30 | Bloc 4 terminé : plugin `observability` (OpenTelemetry → Tempo, Faro → Loki), corrélation log ↔ trace par `$request_id`, masquage des valeurs SQL dans les spans. Bloc 5 : panne S9 rejouée, alerte reçue par e-mail après correction du montage des secrets d'Alertmanager. Smoke test : attente de la page de connexion après déploiement. PHPUnit 22/22. |
+| 2026-11-30 | Bloc 2 écrit et validé en local (pipeline, security-gate Rego, règles Semgrep Roundcube, pre-commit, Dependabot). Push en attente : portée `workflow` manquante sur le jeton `gh`. Dossier projet créé sur le Bureau. Mise en pause, stack arrêtée. |
