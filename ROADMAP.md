@@ -6,8 +6,8 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-11-30
-- **Bloc en cours :** Bloc 0 (dépôt GitHub) et Bloc 1 (accès navigateur) ; Blocs 4-5 démarrés, à vérifier en détail
-- **Bloqué par :** connexion `gh auth login` (dans Ubuntu) pour créer le dépôt GitHub et pousser
+- **Bloc en cours :** vérification des Blocs 4-5 dans Grafana, puis Bloc 2 (CI sécurité)
+- **Bloqué par :** rien. Dépôt public : https://github.com/omranedg/webmail-devsecops
 - **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). La copie `C:\Users\omran\webmail-devsecops` est obsolète.
 - **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 13/13.
 
@@ -40,12 +40,12 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 - [x] Paquet WSL + fonctionnalités VirtualMachinePlatform et WSL activées
 - [x] Redémarrage de Windows, puis `wsl --install -d Ubuntu-24.04` (Ubuntu 24.04.5, systemd actif, utilisateur `omran` par défaut)
 - [x] Docker Engine 29.10 + Compose v5.8 dans Ubuntu (dépôt apt officiel), `.wslconfig` : `memory=8GB`, `processors=6`, `swap=2GB` — `hello-world` OK
-- [ ] Dépôt GitHub public + protection de `main`
+- [x] Dépôt GitHub public + protection de `main` (PR obligatoire, historique linéaire, ni force-push ni suppression ; checks requis ajoutés au bloc 2). Secret scanning + push protection + alertes Dependabot activés
 - [ ] Runner auto-hébergé (dans WSL, utilisateur non administrateur)
 
 **Terminé quand :** `docker run hello-world` fonctionne dans WSL et un workflow de test tourne sur les deux types de runner.
 
-### Bloc 1 — Application cible ✅ fonctionne (reste : accès navigateur)
+### Bloc 1 — Application cible ✅
 - [x] `compose.app.yml` : Nginx + ModSecurity/CRS 4.25 LTS, Roundcube 1.7.5 non-root, PostgreSQL 17, docker-mailserver 16 (images épinglées par digest)
 - [x] TLS local (`scripts/gen-certs.sh`), secrets (`scripts/gen-secrets.sh`), comptes de test (`scripts/seed-mail-users.sh`)
 - [x] Plugin `mail_notes` (requêtes paramétrées, sortie échappée, entrées validées) + 13 tests PHPUnit
@@ -53,7 +53,7 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 - [x] Premier `up` (18 services). Correction : racine Nginx sur `public_html/` (Roundcube ≥ 1.6, ressources via `static.php`), 404 sur les chemins inconnus
 - [x] PHPUnit 13/13 dans un conteneur `composer:2` (`composer.lock` ajouté)
 - [x] `scripts/smoke-webmail.sh` : alice → bob via Roundcube, note enregistrée puis relue échappée
-- [ ] Accès depuis le navigateur Windows : `webmail.lab.local` dans le fichier hosts + import de `ca.crt`
+- [x] Accès depuis le navigateur Windows : `webmail.lab.local` dans le fichier hosts + `ca.crt` dans les racines de confiance de la machine
 
 **Terminé quand :** deux utilisateurs de test s'envoient un e-mail et y attachent une note via `https://webmail.lab.local`.
 
@@ -122,3 +122,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Après redémarrage : Ubuntu 24.04 installé dans WSL2, Docker Engine + Compose installés, `docker run hello-world` OK. `.wslconfig` passé de 5 Go/2 CPU à 8 Go/6 CPU (ancienne version : `~/.wslconfig.bak-2026-11-23`). |
 | 2026-11-30 | Dépôt git initialisé (branche `main`, identité locale au dépôt avec l'adresse no-reply GitHub). Scan Gitleaks : aucune fuite. Premier commit (67 fichiers, fins de ligne LF). GitHub CLI 2.106 installé. |
 | 2026-11-30 | Dépôt déplacé dans WSL (`~/webmail-devsecops`). Secrets + certificats générés, premier démarrage : 18 services, cibles Prometheus toutes `UP`. Corrections : racine Nginx `public_html/`, comptes de messagerie créés. PHPUnit 13/13. Nouveau `scripts/smoke-webmail.sh` (critère du bloc 1 vérifié en ligne de commande). |
+| 2026-11-30 | Connexion `gh` dans Ubuntu, dépôt public créé et poussé, `main` protégée. Fichier hosts + CA importée côté Windows : connexion d'alice dans le navigateur OK. Bloc 1 terminé. |
