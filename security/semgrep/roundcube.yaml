@@ -1,0 +1,86 @@
+# Règles Semgrep maison pour l'API de Roundcube (rcube_db, rcube_utils, html).
+# Les règles génériques (p/php, p/owasp-top-ten) ne connaissent pas ces classes.
+# Tests : semgrep --test security/semgrep (cas positifs "ruleid:" et négatifs "ok:" dans roundcube.php)
+rules:
+  - id: roundcube-sqli-string-building
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Requête SQL construite avec une valeur ($VALUE) au lieu d'un paramètre lié : injection SQL
+      possible. Écrire "... WHERE col = ?" et passer la valeur en argument de $DB->query(),
+      ou l'échapper avec $DB->quote().
+    metadata:
+      category: security
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+      owasp: "A03:2021 - Injection"
+      security-severity: "8.8"
+      confidence: HIGH
+      references:
+        - https://github.com/roundcube/roundcubemail/wiki/Dev-Guidelines#database
+    mode: taint
+    pattern-sources:
+      # Toute entrée HTTP…
+      - pattern: rcube_utils::get_input_string(...)
+      - pattern: rcube_utils::get_input_value(...)
+      - pattern: rcube_utils::get_input_gpc(...)
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      # … et tout paramètre de fonction : l'analyse est intra-procédurale, une méthode de
+      # stockage ne sait pas d'où viennent ses arguments.
+      - patterns:
+          - pattern-inside: |
+              function $FUNC(..., $PARAM, ...) { ... }
+          - focus-metavariable: $PARAM
+    pattern-sanitizers:
+      - pattern: $DB->quote(...)
+      - pattern: $DB->quote_identifier(...)
+      - pattern: (int) $X
+      - pattern: intval(...)
+      - pattern: mail_notes_validator::uid(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB->query($SQL, ...)
+              - pattern: $DB->limitquery($SQL, ...)
+          - focus-metavariable: $SQL
+
+  - id: roundcube-xss-unescaped-output
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Donnée non échappée insérée dans le HTML : XSS possible. Passer la valeur par
+      rcube::Q() avant de la donner à html::*() ou de l'afficher.
+    metadata:
+      category: security
+      cwe: "CWE-79: Improper Neutralization of Input During Web Page Generation"
+      owasp: "A03:2021 - Injection"
+      security-severity: "7.5"
+      confidence: MEDIUM
+    mode: taint
+    pattern-sources:
+      - pattern: rcube_utils::get_input_string(...)
+      - pattern: rcube_utils::get_input_value(...)
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      # Contenu stocké (XSS stockée) : lignes lues en base, notes du plugin
+      - pattern: $DB->fetch_assoc(...)
+      - pattern: $DB->fetch_array(...)
+      - pattern: $STORE->get(...)
+    pattern-sanitizers:
+      - pattern: rcube::Q(...)
+      - pattern: htmlspecialchars(...)
+      - pattern: (int) $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: html::tag($TAG, $ATTRS, $CONTENT, ...)
+              - pattern: html::div($ATTRS, $CONTENT)
+              - pattern: html::span($ATTRS, $CONTENT)
+              - pattern: html::p($ATTRS, $CONTENT)
+              - pattern: html::label($ATTRS, $CONTENT)
+          - focus-metavariable: $CONTENT
+      - pattern: echo $CONTENT;
+      - pattern: print($CONTENT)

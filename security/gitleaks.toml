@@ -1,0 +1,10 @@
+# Configuration Gitleaks (CI et pre-commit) : règles par défaut + exceptions du projet.
+title = "webmail-devsecops"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valeurs factices documentées, jamais de vrais secrets"
+# Webhooks Discord factices écrits par scripts/gen-secrets.sh et cités dans la documentation
+regexes = ['''https://discord\.com/api/webhooks/0/A_REMPLACER''']
