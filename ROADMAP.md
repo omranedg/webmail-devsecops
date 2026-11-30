@@ -6,10 +6,10 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-11-30
-- **Bloc en cours :** vérification des Blocs 4-5 dans Grafana, puis Bloc 2 (CI sécurité)
+- **Bloc en cours :** Bloc 2 (CI sécurité). Bloc 4 terminé ; Bloc 5 vérifié sauf Discord (webhooks à fournir)
 - **Bloqué par :** rien. Dépôt public : https://github.com/omranedg/webmail-devsecops
-- **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). La copie `C:\Users\omran\webmail-devsecops` est obsolète.
-- **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 13/13.
+- **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). L'ancienne copie Windows a été supprimée.
+- **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki.
 
 ## Décisions prises
 
@@ -75,19 +75,26 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** un merge sur `main` déploie automatiquement et produit un rapport ZAP (scénario S2).
 
-### Bloc 4 — Collecte (métriques, logs, traces, RUM) ✍️ configs écrites (session parallèle), à exécuter
+### Bloc 4 — Collecte (métriques, logs, traces, RUM) ✅
 Voir `observability/README.md` pour la liste des points à vérifier au premier démarrage.
-- [ ] Prometheus + node_exporter + cAdvisor + exporters middleware + blackbox + Pushgateway
-- [ ] Alloy → Loki (logs Docker, audit ModSecurity, logs Roundcube)
-- [ ] Plugin `observability` : OpenTelemetry → Tempo, SDK Faro
-- [ ] Grafana : sources de données provisionnées
+- [x] Prometheus + node_exporter + cAdvisor + exporters middleware + blackbox + Pushgateway (16 cibles `UP`)
+- [x] Alloy → Loki (logs Docker des 17 services, labels `status_class`, `rc_task`, `rc_action`)
+- [x] Plugin `observability` : OpenTelemetry → Tempo, SDK Faro 2.15.0 (servi localement)
+  - extension PECL `opentelemetry` 1.5.0 + SDK dans `/opt/otel` (`app/otel/`), étape de build séparée
+  - `trace_id` = `$request_id` de Nginx : chaque ligne d'accès pointe vers la trace PHP de la même requête
+  - spans : racine `<MÉTHODE> <tâche>/<action>`, `roundcube.login`, `roundcube.send`, requêtes PDO
+  - **valeurs SQL masquées** avant export (`SqlSanitizer`, 9 tests) : les données de session et les notes ne partent pas dans Tempo
+- [x] Grafana : sources de données provisionnées (Prometheus, Loki ↔ Tempo, Alertmanager)
 
 **Terminé quand :** toutes les cibles Prometheus sont `UP`, et on navigue d'un log vers sa trace dans Grafana.
 
-### Bloc 5 — Visualisation & alerting ✍️ 8 tableaux de bord et 45 règles écrits, logique d'alerte testée par promtool
-- [ ] 8 tableaux de bord provisionnés en code
-- [ ] Règles d'alerte Prometheus et Loki + routage Alertmanager (Discord + e-mail)
-- [ ] SLO + burn rate, règles d'anomalie (score z)
+### Bloc 5 — Visualisation & alerting ⏳ e-mail vérifié, Discord à brancher
+- [x] 8 tableaux de bord provisionnés en code (à relire visuellement)
+- [x] Règles d'alerte Prometheus (41, toutes saines) et Loki (4) + routage Alertmanager
+  - S9 rejoué : Roundcube arrêté → `WebmailIndisponible` en attente puis déclenchée (~2 min 30) → e-mail à `admin@lab.local` → résolution au redémarrage
+  - correction : secrets d'Alertmanager montés fichier par fichier (dossier en 0700 illisible pour `nobody`)
+- [ ] Notifications Discord : remplacer les webhooks factices de `observability/secrets/discord_*_url`
+- [x] SLO + burn rate, règles d'anomalie (score z) — `SLOBurnRateRapide` s'est déclenchée après la panne S9, comme prévu
 - [ ] Annotations de déploiement
 
 **Terminé quand :** une panne provoquée déclenche une notification puis se résout (scénario S9).
@@ -123,3 +130,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Dépôt git initialisé (branche `main`, identité locale au dépôt avec l'adresse no-reply GitHub). Scan Gitleaks : aucune fuite. Premier commit (67 fichiers, fins de ligne LF). GitHub CLI 2.106 installé. |
 | 2026-11-30 | Dépôt déplacé dans WSL (`~/webmail-devsecops`). Secrets + certificats générés, premier démarrage : 18 services, cibles Prometheus toutes `UP`. Corrections : racine Nginx `public_html/`, comptes de messagerie créés. PHPUnit 13/13. Nouveau `scripts/smoke-webmail.sh` (critère du bloc 1 vérifié en ligne de commande). |
 | 2026-11-30 | Connexion `gh` dans Ubuntu, dépôt public créé et poussé, `main` protégée. Fichier hosts + CA importée côté Windows : connexion d'alice dans le navigateur OK. Bloc 1 terminé. |
+| 2026-11-30 | Bloc 4 terminé : plugin `observability` (OpenTelemetry → Tempo, Faro → Loki), corrélation log ↔ trace par `$request_id`, masquage des valeurs SQL dans les spans. Bloc 5 : panne S9 rejouée, alerte reçue par e-mail après correction du montage des secrets d'Alertmanager. Smoke test : attente de la page de connexion après déploiement. PHPUnit 22/22. |

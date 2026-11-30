@@ -91,6 +91,15 @@ find_uid() {
 }
 
 echo "Webmail : $BASE"
+
+# Juste après un déploiement, php-fpm peut encore démarrer (502) : on attend la page de connexion.
+for _ in $(seq 1 30); do
+    rc probe -o "$work/probe.html" "$BASE/" && grep -q 'rcmloginuser' "$work/probe.html" && break
+    sleep 2
+done
+grep -q 'rcmloginuser' "$work/probe.html" 2>/dev/null || fail "page de connexion indisponible après 60 s"
+ok "page de connexion disponible"
+
 login alice
 send_mail alice bob
 
