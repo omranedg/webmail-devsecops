@@ -21,8 +21,8 @@ Les résultats de sécurité alimentent la supervision (métriques, tableaux de 
 
 | Contrainte | Conséquence sur l'architecture |
 |---|---|
-| Poste unique : Windows 11 Famille, Ryzen 5 5600H (6 cœurs / 12 threads), **14 Go de RAM** | Les analyses lourdes tournent sur les **runners GitHub hébergés** (gratuits, hors du poste). Le poste n'héberge que l'application et la supervision, avec un **plafond de 8 Go pour WSL2**. |
-| Pas d'Hyper-V sur l'édition Famille | **WSL2 + Ubuntu + Docker Engine** (plus léger que Docker Desktop) |
+| Poste unique : Windows 11 Famille, Ryzen 5 5600H (6 cœurs / 12 threads), **14 Go de RAM** | Les analyses lourdes tournent sur les **runners GitHub hébergés** (gratuits, hors du poste). Le poste n'héberge que l'application et la supervision, dans une **VM Ubuntu de 6 Go**. |
+| Pas d'Hyper-V sur l'édition Famille | **Docker Engine dans une VM Ubuntu sous VMware Workstation** (plus léger que Docker Desktop). La stack a d'abord tourné dans WSL2 (plafond 8 Go), puis a été déplacée le 2026-12-03 pour ne pas dépendre de WSL ; WSL2 reste le poste d'édition. |
 | Budget nul | Uniquement des outils open source ou gratuits. Le dépôt est **public** : Code Scanning (SARIF), push protection et runners hébergés sont alors gratuits. |
 | Le cahier impose un dépôt Git, un déclenchement automatique, ZAP, k6/JMeter et Grafana | GitHub Actions, OWASP ZAP, k6, Grafana |
 | Environnement de laboratoire | Messagerie **fermée** : aucun envoi vers Internet. Domaine fictif `lab.local`, TLS local. |
@@ -43,7 +43,7 @@ flowchart LR
         gate -->|accord| sign["Push GHCR<br/>+ signature Cosign"]
     end
 
-    subgraph B2["Bloc 2 — Webmail en production de test (poste, WSL2)"]
+    subgraph B2["Bloc 2 — Webmail en production de test (poste, VM webmail)"]
         runner["Runner auto-hébergé"] --> app["WAF → Roundcube → PostgreSQL<br/>+ serveur de messagerie"]
         zap["OWASP ZAP"] --> app
         k6["k6"] --> app
@@ -214,7 +214,7 @@ Images de base épinglées par **digest** · actions GitHub épinglées par **SH
 ```mermaid
 flowchart LR
     subgraph sources["Sources"]
-        host["Hôte WSL2"]
+        host["Hôte Docker (VM)"]
         ctr["Conteneurs"]
         mw["Nginx · php-fpm · PostgreSQL<br/>Postfix · Dovecot"]
         rc["Roundcube (OTel)"]
@@ -333,12 +333,12 @@ Ce qui fait de la plateforme **un seul système** :
 
 | Environnement | Où | Rôle |
 |---|---|---|
-| Développement | Poste (WSL2, Docker Compose) | Développement du plugin et des configurations |
+| Développement | Poste : édition dans WSL2, exécution dans la VM `webmail` (Docker Compose) | Développement du plugin et des configurations |
 | CI éphémère | Runners GitHub hébergés | Tous les scans statiques, build, environnement jetable + ZAP baseline sur PR |
-| **Production de test** | Poste (WSL2), via **runner GitHub auto-hébergé** | Déploiement continu depuis `main`, supervision, ZAP complet, tests de charge |
+| **Production de test** | VM `webmail` sur le poste, via **runner GitHub auto-hébergé** | Déploiement continu depuis `main`, supervision, ZAP complet, tests de charge |
 | *Option* | VM cloud (crédits étudiants) | Mêmes fichiers Compose, seule la machine du runner change |
 
-**Profils Docker Compose** pour tenir dans 8 Go : `app` et `obs` toujours actifs ; `vuln` (DefectDojo) et `scan` (ZAP, k6) à la demande.
+**Profils Docker Compose** pour tenir dans la VM (6 Go) : `app` et `obs` toujours actifs ; `vuln` (DefectDojo) et `scan` (ZAP, k6) à la demande.
 
 | Ensemble | RAM estimée |
 |---|---|
@@ -346,7 +346,7 @@ Ce qui fait de la plateforme **un seul système** :
 | Observabilité (Prometheus, Loki, Tempo, Alloy, Grafana, Alertmanager, exporters, cAdvisor) | ~1,5 Go |
 | DefectDojo (profil `vuln`) | ~1,5–2 Go |
 | Runner + ZAP ou k6 pendant un scan | ~1,5 Go |
-| **Pic total** | **~5,5 Go** sur un plafond WSL2 de 8 Go |
+| **Pic total** | **~5,5 Go** sur une VM de 6 Go (mesuré : ~2,4 Go pour `app` + `obs`) ; la VM peut passer à 8 Go si les profils `vuln` et `scan` tournent ensemble |
 
 SonarQube (≥ 2 Go, Elasticsearch) n'est **pas** hébergé localement. Si une analyse qualité est souhaitée, on utilise SonarQube Cloud, gratuit pour les dépôts publics **[EXT]**.
 
@@ -354,7 +354,8 @@ SonarQube (≥ 2 Go, Elasticsearch) n'est **pas** hébergé localement. Si une a
 
 ## 10. Sécurité de la plateforme elle-même
 
-- **Runner auto-hébergé sur dépôt public** : c'est le risque principal (une PR externe pourrait exécuter du code sur le poste). Mesures : les jobs `self-hosted` ne s'exécutent **que** sur `push` vers `main`, `schedule` ou `workflow_dispatch`, **jamais** sur `pull_request`. L'approbation est obligatoire pour tout contributeur externe. Le runner tourne sous un utilisateur non administrateur dans WSL et l'espace de travail est nettoyé après chaque job.
+- **Runner auto-hébergé sur dépôt public** : c'est le risque principal (une PR externe pourrait exécuter du code sur le poste). Mesures : les jobs `self-hosted` ne s'exécutent **que** sur `push` vers `main`, `schedule` ou `workflow_dispatch`, **jamais** sur `pull_request`. L'approbation est obligatoire pour tout contributeur externe. Le runner tourne sous un utilisateur non administrateur dans la VM `webmail` et l'espace de travail est nettoyé après chaque job.
+- **Isolation de l'hôte** : la VM n'accepte que SSH depuis le poste (`ufw`) ; les ports de la stack restent sur son 127.0.0.1 et Windows y accède par un tunnel SSH. La VM n'a aucun identifiant GitHub : elle récupère le code public par `git pull`.
 - **Moindre privilège** : permissions `GITHUB_TOKEN` minimales, déclarées par job. Cosign *keyless* via OIDC, donc aucune clé de signature stockée.
 - **Secrets** : GitHub Secrets et fichiers `.env` hors dépôt (`.gitignore`), protégés par Gitleaks en pre-commit et en CI. Aucun mot de passe par défaut sur Grafana ni DefectDojo.
 - **Conteneurs durcis** : utilisateur non-root, `no-new-privileges`, système de fichiers en lecture seule quand c'est possible, limites CPU et mémoire (elles servent aussi aux alertes).
@@ -382,7 +383,7 @@ SonarQube (≥ 2 Go, Elasticsearch) n'est **pas** hébergé localement. Si une a
 | Charge | **k6** | JMeter | Scripts JS versionnés, seuils = SLO dans le code, export Prometheus natif, beaucoup plus léger que JMeter. |
 | Alerting | **Alertmanager** | Grafana Alerting | Règles et routage versionnés en YAML, inhibition, regroupement, silences. |
 | Notifications | **Discord** (webhook) + e-mail | Slack, Telegram | Gratuit, immédiat, sans compte payant. Telegram est équivalent. |
-| Sécurité en exécution | **Falco** (option) | — | Détecte un shell ouvert dans un conteneur. Dépend de la compatibilité du noyau WSL2, donc optionnel. |
+| Sécurité en exécution | **Falco** (option) | — | Détecte un shell ouvert dans un conteneur. Dépend du noyau de l'hôte (VM Ubuntu), donc optionnel. |
 
 ---
 
@@ -445,9 +446,9 @@ webmail-devsecops/
 
 | Risque | Atténuation |
 |---|---|
-| RAM du poste (14 Go) | Profils Compose, analyses lourdes dans le cloud GitHub, plafond WSL2, repli sur une VM étudiante |
+| RAM du poste (14 Go) | Profils Compose, analyses lourdes dans le cloud GitHub, VM limitée à 6 Go (mise en veille quand elle ne sert pas), repli sur une VM étudiante |
 | Le poste doit être allumé pour déployer | Les jobs du runner attendent dans la file ; la démonstration se fait poste allumé |
 | Pas d'auto-instrumentation OTel pour l'IMAP de Roundcube | Spans manuels dans le plugin `observability` ; PDO est auto-instrumenté |
 | Faux positifs ModSecurity sur le contenu des e-mails | Démarrage en `DetectionOnly`, exclusions ciblées, puis blocage |
-| Falco dépendant du noyau WSL2 | Composant optionnel, remplaçable par l'audit Docker dans Loki |
+| Falco dépendant du noyau de l'hôte | Composant optionnel (plus simple dans la VM Ubuntu que sous WSL2, non testé), remplaçable par l'audit Docker dans Loki |
 | Runner auto-hébergé sur dépôt public | Voir §10 : déclencheurs restreints, approbation des contributeurs externes |
