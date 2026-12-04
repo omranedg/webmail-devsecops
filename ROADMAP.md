@@ -109,9 +109,9 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 ### Bloc 6 — Gestion des vulnérabilités & sécurité en exécution ✅ (vérifié dans WSL, à rejouer sur la VM)
 - [x] DefectDojo 3.5 (profil `vuln`, `deploy/compose.vuln.yml`) + `scripts/defectdojo-import.sh` : 7 rapports de la démo S1 importés (16 constats actifs), ré-import idempotent
 - [x] Métriques `appsec_findings` par étape (gate1, gate3, nightly) + tableau de bord Sécurité
-- [x] Détection de force brute (règle Loki), re-scan nocturne
+- [x] Détection de force brute : S7 vérifié dans WSL (60 échecs en parallèle → `ForceBruteSuspectee` en 20 s, « 17 échecs en 1 min depuis 172.18.0.1 ») ; re-scan nocturne écrit (`nightly.yml`), premier passage à venir sur `main`
 - [x] WAF en blocage (`MODSEC_RULE_ENGINE=On`) sur la prod de test : smoke test et k6 sans faux positif, charge XSS refusée (403)
-- [x] Falco (profil `runtime`, sonde eBPF moderne, 3 capacités, sans réseau) + règles Loki `ShellDansConteneur` et `FalcoAlerteCritique`
+- [x] Falco (profil `runtime`, sonde eBPF moderne, 3 capacités, sans réseau) + règles Loki `ShellDansConteneur` et `FalcoAlerteCritique` : S10 vérifié dans WSL (shell détecté, alerte en moins de 90 s, bon conteneur nommé). À confirmer sur la VM : sous WSL, Falco a cessé d'émettre une fois sans cause trouvée jusqu'à son redémarrage ; le script S10 le détecte et relance la sonde
 
 **Terminé quand :** les scénarios S5 et S7 sont démontrables.
 

@@ -70,7 +70,7 @@ de réveiller quelqu'un pour un redémarrage de quelques secondes.
 **S10 : Falco.** Sonde eBPF moderne (CO-RE) : aucun module noyau à compiler, trois capacités au lieu
 d'un conteneur privilégié (exceptions justifiées dans `security/policy/compose/compose.rego`). La règle
 « Terminal shell in container » ne voit que les shells avec terminal (`docker exec -it`), pas les
-commandes lancées par les scripts d'exploitation.
+commandes lancées par les scripts d'exploitation. Le script vérifie que Falco a bien écrit l'évènement ; sinon il redémarre la sonde et rejoue (un silence inexpliqué a été observé une fois sous WSL, dont le noyau n'offre pas tous les points de trace).
 
 ## Captures pour le rapport
 
