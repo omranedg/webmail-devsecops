@@ -9,7 +9,11 @@ ARG BASE_IMAGE=roundcube/roundcubemail:1.7.5-fpm-alpine-nonroot@sha256:65a19c0f3
 FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS composer
 
 FROM ${BASE_IMAGE} AS otel-build
+# Étape de construction jetée après le build : root et paquets de compilation non épinglés n'y
+# atteignent jamais l'image livrée (dont le dernier USER est 82). $PHPIZE_DEPS est une liste à éclater.
+# hadolint ignore=DL3002
 USER root
+# hadolint ignore=DL3018,SC2086
 RUN apk add --no-cache $PHPIZE_DEPS \
  && pecl install opentelemetry-1.5.0 \
  && mkdir -p /out \
@@ -29,6 +33,10 @@ LABEL org.opencontainers.image.title="webmail-roundcube" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 USER root
+# Correctifs de sécurité Alpine publiés après l'image de base (Trivy les bloque en PR quand un
+# correctif existe). Compromis assumé : l'image dépend du jour du build ; Dependabot propose en
+# parallèle les nouveaux digests de l'image de base.
+RUN apk upgrade --no-cache
 COPY --from=otel-build /out/opentelemetry.so /tmp/opentelemetry.so
 RUN mv /tmp/opentelemetry.so "$(php-config --extension-dir)/" \
  && docker-php-ext-enable opentelemetry

@@ -1,0 +1,33 @@
+# Contrôles avant chaque commit, sur le poste (shift left, docs/architecture.md §5.1).
+# Installation (une fois, dans Ubuntu) :  sudo apt install pre-commit && pre-commit install
+# Lancer à la main sur tout le dépôt :     pre-commit run --all-files
+# Les mêmes contrôles tournent en CI : contourner le hook (--no-verify) ne fait que reporter l'échec.
+
+# Fichiers tiers vendorisés : gardés octet pour octet identiques à la version publiée
+exclude: ^app/plugins/observability/js/faro-web-sdk\.
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config", "security/gitleaks.toml"]
+
+  - repo: local
+    hooks:
+      - id: semgrep-roundcube
+        name: semgrep (règles Roundcube)
+        language: docker_image
+        entry: semgrep/semgrep:1.186.0 semgrep scan --metrics=off --error --quiet --config security/semgrep/roundcube.yaml
+        files: ^app/.*\.php$
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-json
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-added-large-files
+      - id: detect-private-key

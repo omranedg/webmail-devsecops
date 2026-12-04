@@ -14,7 +14,7 @@ Contrat partagé avec la stack applicative : [`docs/contrat-interfaces.md`](../d
 | `tempo` | grafana/tempo:2.7.2 | Traces + métriques RED (span metrics, service graph) | 300 / 384 Mo |
 | `alloy` | grafana/alloy:v1.8.0 | Collecte logs Docker, OTLP, Faro ; métriques `webmail_http_*` dérivées des logs Nginx | 200 / 256 Mo |
 | `grafana` | grafana/grafana:11.6.0 | 8 tableaux de bord provisionnés | 200 / 256 Mo |
-| `node-exporter` | prom/node-exporter:v1.9.1 | CPU, RAM, disque de la VM WSL2 | 24 / 48 Mo |
+| `node-exporter` | prom/node-exporter:v1.9.1 | CPU, RAM, disque de l'hôte Docker (VM `webmail`) | 24 / 48 Mo |
 | `cadvisor` | gcr.io/cadvisor/cadvisor:v0.49.1 | CPU, RAM, réseau par conteneur | 64 / 128 Mo |
 | `blackbox` | prom/blackbox-exporter:v0.26.0 | Sondes HTTPS (connexion), IMAP 993, SMTP 587, certificats | 24 / 48 Mo |
 | `nginx-exporter` | nginx/nginx-prometheus-exporter:1.4.0 | stub_status du WAF | 16 / 32 Mo |
@@ -72,7 +72,7 @@ Elles sont exposées sur `alloy:12345/metrics` et collectées par Prometheus (jo
 | Dossier | Tableau | Usage principal |
 |---|---|---|
 | Supervision | Vue d'ensemble | État global, SLO, alertes en cours, version déployée |
-| Supervision | Infrastructure | **CPU et RAM par conteneur** (scénario du cahier), hôte WSL2 |
+| Supervision | Infrastructure | **CPU et RAM par conteneur** (scénario du cahier), hôte Docker |
 | Supervision | Performances applicatives | RED par action Roundcube, php-fpm, PostgreSQL, spans |
 | Supervision | Expérience utilisateur | Web Vitals (Faro), erreurs JS, Apdex, sonde synthétique |
 | Supervision | Messagerie | Sondes IMAP/SMTP, remises Postfix, connexions IMAP |
@@ -88,11 +88,11 @@ K6_PROMETHEUS_RW_TREND_STATS="p(95),p(99),avg,max" \
 k6 run -o experimental-prometheus-rw --tag testid=charge-$(date +%s) tests/k6/load.js
 ```
 
-## Particularités WSL2
+## Particularités de l'hôte
 
-- `node-exporter` mesure la VM WSL2, pas Windows : la RAM totale vue est le plafond de `.wslconfig` (8 Go).
-- La racine `/` est montée sans `rslave` (la propagation partagée n'est pas garantie sous WSL2). Les points de montage `/mnt/wsl*` et `/usr/lib/wsl` sont exclus.
-- `cadvisor` a besoin de `/var/lib/docker` : Docker Engine doit tourner **dans** Ubuntu WSL (pas Docker Desktop, dont les données sont dans une autre distribution).
+- `node-exporter` mesure la VM Ubuntu `webmail` (6 Go), pas Windows. Jusqu'au 2026-12-03 la stack tournait dans WSL2 : la RAM vue était alors le plafond de `.wslconfig` (8 Go).
+- La racine `/` est montée sans `rslave` pour rester compatible avec WSL2, où la propagation partagée n'est pas garantie. Les points de montage `/mnt/wsl*` et `/usr/lib/wsl` sont exclus (sans effet dans la VM).
+- `cadvisor` a besoin de `/var/lib/docker` : Docker Engine tourne directement dans la VM (pas Docker Desktop). Dans la VM, `/var/lib/docker` et `/var/lib/containerd` sont des montages du disque de données (`/srv/docker-data`).
 
 ## Points d'attention sécurité
 

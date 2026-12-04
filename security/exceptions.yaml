@@ -1,0 +1,19 @@
+# Acceptations de risque (docs/architecture.md §5.3), lues par la politique security/policy/gate.rego.
+#
+# Chaque entrée neutralise un constat jusqu'à sa date d'expiration ; une fois expirée, le constat
+# redevient actif (et bloquant le cas échéant). Une exception se relit en PR comme du code.
+#
+# Cibler un constat précis par son identifiant (affiché dans le rapport de la pipeline) :
+#   - id: "trivy-image:CVE-2026-12345:libpq"
+#     reason: "Pas de correctif amont ; libpq n'est utilisée qu'en local vers PostgreSQL (réseau interne)."
+#     owner: "omrane"
+#     expires: "2027-01-31"          # AAAA-MM-JJ, au plus 90 jours
+#
+# Ou une règle sur un chemin :
+#   - rule: "DL3018"
+#     path: "app/Dockerfile"
+#     reason: "..."
+#     owner: "omrane"
+#     expires: "2027-01-31"
+
+exceptions: []

@@ -47,7 +47,7 @@ groups:
         for: 10m
         labels: { severity: warning }
         annotations:
-          summary: "Moins de 10 % de RAM libre dans la VM WSL2"
+          summary: "Moins de 10 % de RAM libre sur l'hôte Docker"
           description: "Mémoire disponible : {{ $value | humanizePercentage }}. Arrêter les profils à la demande (vuln, scan)."
 
       - alert: CibleSupervisionInjoignable

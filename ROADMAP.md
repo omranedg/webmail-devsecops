@@ -5,11 +5,11 @@
 
 ## État actuel
 
-- **Dernière mise à jour :** 2026-11-30
-- **Bloc en cours :** Bloc 2 (CI sécurité). Bloc 4 terminé ; Bloc 5 vérifié sauf Discord (webhooks à fournir)
-- **Bloqué par :** rien. Dépôt public : https://github.com/omranedg/webmail-devsecops
-- **Dépôt de travail :** `~/webmail-devsecops` dans Ubuntu (WSL). L'ancienne copie Windows a été supprimée.
-- **La stack tourne** : les 18 services démarrent, toutes les cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki.
+- **Dernière mise à jour :** 2026-12-04
+- **Bloc en cours :** Bloc 2 (CI sécurité), poussé sur la branche `bloc2-ci-securite` : PR #2 vers `main` ouverte, tous les checks verts, **fusion en attente**
+- **Ensuite :** fusionner la PR #2, puis démonstration S1. Dépôt public : https://github.com/omranedg/webmail-devsecops
+- **Copies du dépôt :** édition dans WSL (`~/webmail-devsecops`, `gh` connecté) → GitHub (référence, CI) → exécution dans la VM VMware `webmail` (`~/webmail-devsecops`, mise à jour par `git pull`, aucun identifiant GitHub dans la VM). Les secrets et certificats, hors git, existent dans WSL et dans la VM.
+- **La stack tourne dans la VM `webmail`** (plus dans WSL depuis le 2026-12-03) : les 18 services démarrent, les 16 cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki. Windows y accède par un tunnel SSH (lanceurs du dossier projet sur le Bureau).
 
 ## Décisions prises
 
@@ -17,7 +17,7 @@
 |---|---|
 | Application cible | Roundcube (image officielle) + plugin maison `mail_notes` + docker-mailserver + PostgreSQL |
 | CI/CD | GitHub Actions, dépôt **public**, runners hébergés pour les scans, runner auto-hébergé pour le déploiement |
-| Exécution locale | WSL2 + Ubuntu + Docker Engine, plafond 8 Go |
+| Exécution locale | VM VMware `webmail` : Ubuntu 26.04, Docker Engine 29.1 (store d'images containerd), 6 Go, 4 vCPU, disque de données de 40 Go pour Docker. Ports sur le 127.0.0.1 de la VM, tunnel SSH depuis Windows, pare-feu : SSH depuis le poste uniquement. WSL2 reste le poste d'édition |
 | Observabilité | Prometheus · Loki · Tempo · Alloy · Grafana · Alertmanager · Faro |
 | Sécurité | Gitleaks · Semgrep · Trivy · Hadolint · ZAP · Conftest · Cosign · DefectDojo · ModSecurity/CRS |
 | Langue des livrables | Français |
@@ -41,9 +41,10 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 - [x] Redémarrage de Windows, puis `wsl --install -d Ubuntu-24.04` (Ubuntu 24.04.5, systemd actif, utilisateur `omran` par défaut)
 - [x] Docker Engine 29.10 + Compose v5.8 dans Ubuntu (dépôt apt officiel), `.wslconfig` : `memory=8GB`, `processors=6`, `swap=2GB` — `hello-world` OK
 - [x] Dépôt GitHub public + protection de `main` (PR obligatoire, historique linéaire, ni force-push ni suppression ; checks requis ajoutés au bloc 2). Secret scanning + push protection + alertes Dependabot activés
-- [ ] Runner auto-hébergé (dans WSL, utilisateur non administrateur)
+- [x] VM `webmail` (copie d'une VM Ubuntu 26.04 existante + disque de données de 40 Go) : Docker depuis l'archive Ubuntu, données sur `/srv/docker-data`, `ufw` (SSH depuis le poste uniquement). Stack déplacée de WSL sans rien retélécharger (images par `docker save`/`load`, dépôt par `git bundle`, secrets par `scp`)
+- [ ] Runner auto-hébergé (dans la VM `webmail`, utilisateur non administrateur)
 
-**Terminé quand :** `docker run hello-world` fonctionne dans WSL et un workflow de test tourne sur les deux types de runner.
+**Terminé quand :** la stack tourne dans la VM `webmail` et un workflow de test tourne sur les deux types de runner.
 
 ### Bloc 1 — Application cible ✅
 - [x] `compose.app.yml` : Nginx + ModSecurity/CRS 4.25 LTS, Roundcube 1.7.5 non-root, PostgreSQL 17, docker-mailserver 16 (images épinglées par digest)
@@ -57,12 +58,16 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** deux utilisateurs de test s'envoient un e-mail et y attachent une note via `https://webmail.lab.local`.
 
-### Bloc 2 — CI sécurité
-- [ ] Jobs : PHPUnit, Gitleaks, Semgrep (+ règles maison), Trivy fs/config, Hadolint
-- [ ] Build de l'image + scan Trivy + SBOM
-- [ ] Normalisation des constats + politique Conftest + `exceptions.yaml`
-- [ ] SARIF dans l'onglet Security, commentaire automatique sur la PR
-- [ ] Pre-commit (Gitleaks, Semgrep)
+### Bloc 2 — CI sécurité ⏳ PR #2 verte, fusion en attente
+- [x] Jobs : PHPUnit, Gitleaks, Semgrep (+ règles maison), Trivy fs/config, Hadolint (images Docker épinglées par digest, actions par SHA)
+- [x] Build de l'image + scan Trivy + SBOM CycloneDX (`apk upgrade` dans l'image : 86 CVE Alpine → 0)
+- [x] Normalisation des constats + politique Conftest (12 tests) + `exceptions.yaml` + CISA KEV — validé en local : bloque l'ancienne image, accepte la nouvelle
+- [x] Premier passage sur GitHub (PR #2) : les 7 jobs verts au push et sur la PR, commentaire `security-gate` publié automatiquement sur la PR, SARIF des 6 analyses (Gitleaks, Semgrep, Trivy fs/config/image, Hadolint) dans l'onglet Security
+  - 3 constats `low`, non bloquants, dans `app/Dockerfile` : DS-0026 (pas de `HEALTHCHECK`) et DL3066 ×2 (utilisateur non numérique)
+  - anomalie côté GitHub : l'analyse `trivy-config` de la PR affiche « Unknown Error » (0 résultat) alors que l'envoi a réussi ; sur la branche, la même analyse montre bien son constat, et `security-gate` le compte depuis ses propres rapports
+- [x] Pre-commit (Gitleaks, Semgrep, hygiène) installé dans WSL ; Dependabot ; modèle de PR
+- [x] `security-gate` en check obligatoire sur `main` : seul check requis, réservé à GitHub Actions, et il échoue dès qu'un des 6 jobs n'est pas vert. Les administrateurs du dépôt peuvent encore passer outre (`enforce_admins` désactivé)
+- [ ] Démonstration S1 : branche `demo/s1-sqli`, PR bloquée
 
 **Terminé quand :** une PR contenant une SQLi volontaire est bloquée avec un rapport lisible (scénario S1).
 
@@ -131,3 +136,6 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Dépôt déplacé dans WSL (`~/webmail-devsecops`). Secrets + certificats générés, premier démarrage : 18 services, cibles Prometheus toutes `UP`. Corrections : racine Nginx `public_html/`, comptes de messagerie créés. PHPUnit 13/13. Nouveau `scripts/smoke-webmail.sh` (critère du bloc 1 vérifié en ligne de commande). |
 | 2026-11-30 | Connexion `gh` dans Ubuntu, dépôt public créé et poussé, `main` protégée. Fichier hosts + CA importée côté Windows : connexion d'alice dans le navigateur OK. Bloc 1 terminé. |
 | 2026-11-30 | Bloc 4 terminé : plugin `observability` (OpenTelemetry → Tempo, Faro → Loki), corrélation log ↔ trace par `$request_id`, masquage des valeurs SQL dans les spans. Bloc 5 : panne S9 rejouée, alerte reçue par e-mail après correction du montage des secrets d'Alertmanager. Smoke test : attente de la page de connexion après déploiement. PHPUnit 22/22. |
+| 2026-11-30 | Bloc 2 écrit et validé en local (pipeline, security-gate Rego, règles Semgrep Roundcube, pre-commit, Dependabot). Push en attente : portée `workflow` manquante sur le jeton `gh`. Dossier projet créé sur le Bureau. Mise en pause, stack arrêtée. |
+| 2026-12-03 | Stack déplacée de WSL vers une VM VMware `webmail` (Ubuntu 26.04, 6 Go, Docker 29.1 sur un disque de données de 40 Go, `ufw`). Seuls les paquets Docker ont été téléchargés : les 18 images viennent de WSL (`docker save`, 1,2 Go), démarrage en `--pull never`. Piège : avec le store containerd, les images épinglées `nom:tag@sha256:…` ressortent de `docker save` sans nom ; il faut les retaguer (`docker tag sha256:<digest> nom:tag`). Le serveur de mail attend la création des comptes (~90 s) avant de lancer Dovecot. Smoke test OK, 16 cibles `UP`. Lanceurs Windows réécrits (VM + tunnel SSH). |
+| 2026-12-04 | Portée `workflow` ajoutée au jeton `gh`. Bloc 2 poussé, PR #2 ouverte vers `main` : 7 jobs verts au push et sur la PR, commentaire `security-gate` publié (3 constats `low` dans le Dockerfile), SARIF des 6 analyses dans l'onglet Security (anomalie GitHub « Unknown Error » sur `trivy-config` de la PR). VM synchronisée depuis GitHub par `git pull`. `security-gate` rendu obligatoire sur `main` (autres règles de protection inchangées). |

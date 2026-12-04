@@ -9,7 +9,11 @@ et supervisé en continu (métriques, logs, traces, expérience utilisateur, ale
 - Avancement bloc par bloc : [ROADMAP.md](ROADMAP.md)
 - Supervision : [observability/README.md](observability/README.md)
 
-## Démarrage local (WSL2 + Docker Engine)
+## Démarrage local (Linux + Docker Engine)
+
+Sur le poste du projet, la stack tourne dans une VM VMware Ubuntu (`webmail`). Ses ports restent sur le
+127.0.0.1 de la VM et Windows y accède par un tunnel SSH, si bien que l'entrée hosts ci-dessous reste `127.0.0.1` :
+`ssh -N -L 443:127.0.0.1:443 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 <utilisateur>@<ip-de-la-vm>`.
 
 ```bash
 cp deploy/.env.example deploy/.env
