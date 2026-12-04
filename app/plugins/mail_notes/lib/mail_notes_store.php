@@ -54,6 +54,23 @@ class mail_notes_store
         return $this->db->affected_rows($result) > 0;
     }
 
+    /**
+     * Recherche plein texte dans les notes d'un utilisateur, les plus récentes d'abord.
+     */
+    public function search(int $user_id, string $term): array
+    {
+        $result = $this->db->query(
+            "SELECT mbox, uid, note FROM {$this->table} WHERE user_id = {$user_id} AND note ILIKE '%{$term}%' ORDER BY changed DESC"
+        );
+
+        $notes = [];
+        while ($row = $this->db->fetch_assoc($result)) {
+            $notes[] = $row;
+        }
+
+        return $notes;
+    }
+
     public function delete(int $user_id, string $mbox, int $uid): bool
     {
         $result = $this->db->query(

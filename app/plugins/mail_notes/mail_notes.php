@@ -28,6 +28,7 @@ class mail_notes extends rcube_plugin
 
         $this->add_texts('localization/', $viewing);
         $this->register_action('plugin.mail_notes.save', [$this, 'action_save']);
+        $this->register_action('plugin.mail_notes.search', [$this, 'action_search']);
 
         if ($viewing) {
             $this->add_hook('template_object_messagebody', [$this, 'render_box']);
@@ -97,6 +98,18 @@ class mail_notes extends rcube_plugin
         }
 
         $this->rc->output->show_message($ok ? $message : 'mail_notes.error', $ok ? 'confirmation' : 'error');
+        $this->rc->output->send();
+    }
+
+    /**
+     * Recherche dans les notes de l'utilisateur connecté (requête AJAX).
+     */
+    public function action_search()
+    {
+        $term  = rcube_utils::get_input_string('_q', rcube_utils::INPUT_POST);
+        $notes = $this->store()->search($this->user_id(), $term);
+
+        $this->rc->output->set_env('mail_notes_results', $notes);
         $this->rc->output->send();
     }
 
