@@ -30,13 +30,23 @@ up)
     scripts/gen-certs.sh > /dev/null 2>&1
     "${compose[@]}" up -d --no-build --quiet-pull
 
-    # docker-mailserver ne lance Dovecot qu'une fois un compte créé
-    wait_for "docker-mailserver" 60 "${compose[@]}" exec -T mailserver setup email list
+    # docker-mailserver ne lance Dovecot qu'une fois un compte créé. Sur un volume neuf (runner
+    # GitHub), "setup email list" échoue tant qu'il n'y a aucun compte : on attend seulement que le
+    # conteneur accepte des commandes, puis chaque création est réessayée le temps qu'il démarre.
+    wait_for "docker-mailserver" 60 "${compose[@]}" exec -T mailserver true
     existing=$("${compose[@]}" exec -T mailserver setup email list 2> /dev/null || true)
     for user in alice bob admin zap k6; do
         grep -q "$user@lab.local" <<< "$existing" && continue # relance : comptes déjà créés
-        "${compose[@]}" exec -T mailserver setup email add "$user@lab.local" \
-            "$(cat "deploy/secrets/mail_${user}_password.txt")" > /dev/null
+        created=false
+        for _ in $(seq 1 20); do
+            if "${compose[@]}" exec -T mailserver setup email add "$user@lab.local" \
+                "$(cat "deploy/secrets/mail_${user}_password.txt")" > /dev/null 2>&1; then
+                created=true
+                break
+            fi
+            sleep 3
+        done
+        $created || { echo "::error::compte $user@lab.local : création impossible" >&2; exit 1; }
     done
     echo "prêts    comptes alice, bob, admin, zap, k6"
 
