@@ -13,6 +13,15 @@ updates:
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "deps(docker)" }
 
+  # Digests des images des fichiers Compose (application, observabilité, DefectDojo)
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "deps(compose)" }
+    groups:
+      compose:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

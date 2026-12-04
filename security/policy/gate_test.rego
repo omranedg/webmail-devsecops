@@ -78,3 +78,7 @@ test_missing_report_blocks_a_pull_request if {
 	c := object.union(ctx("pull_request"), {"missing_reports": ["semgrep.sarif"]})
 	count(deny) == 1 with input as {"context": c, "findings": []}
 }
+
+test_image_vuln_with_fix_blocks_the_nightly_rescan if {
+	count(deny) == 1 with input as {"context": ctx("nightly"), "findings": [f("image", "critical")]}
+}

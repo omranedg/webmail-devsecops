@@ -1,0 +1,44 @@
+# Sécurité en exécution (bloc 6, scénario S10) : Falco, profil "runtime".
+#   scripts/compose.sh --profile runtime up -d falco
+#
+# Falco observe les appels système du noyau (sonde eBPF « moderne », CO-RE : aucun module à compiler)
+# et signale les comportements suspects dans les conteneurs : shell interactif, lecture de fichiers
+# sensibles, binaire lancé depuis un répertoire inscriptible… Ses alertes (JSON sur la sortie standard)
+# partent dans Loki par Alloy, comme les autres journaux ; la règle Loki "ShellDansConteneur"
+# (observability/loki/rules/webmail-security.yml) en fait une alerte → Alertmanager → Discord sécurité.
+#
+# Mode « moindre privilège » documenté par Falco pour la sonde eBPF moderne : pas de --privileged,
+# trois capacités seulement, aucun réseau. Exceptions de la politique Compose justifiées dans
+# security/policy/compose/compose.rego.
+
+name: webmail
+
+services:
+  falco:
+    image: falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e
+    profiles: [runtime]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, SYS_RESOURCE, SYS_PTRACE]
+    security_opt:
+      - no-new-privileges:true
+      - apparmor:unconfined # le profil AppArmor par défaut de Docker gêne le chargement de la sonde eBPF
+    network_mode: none
+    environment:
+      HOST_ROOT: /host
+    command:
+      - /usr/bin/falco
+      - -o
+      - engine.kind=modern_ebpf
+      - -o
+      - json_output=true
+      - -o
+      - json_include_output_property=true
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock:ro # noms et images des conteneurs dans les alertes
+      - /proc:/host/proc:ro
+      - /etc:/host/etc:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    mem_limit: 512m

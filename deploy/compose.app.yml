@@ -80,13 +80,14 @@ services:
       # Le SDK est construit par app/otel/bootstrap.php (générateur d'identifiants, nettoyage SQL)
       OTEL_PHP_AUTOLOAD_ENABLED: "false"
       OTEL_SERVICE_NAME: roundcube
-      OTEL_TRACES_EXPORTER: otlp
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-otlp} # "none" dans l'environnement éphémère (pas de collecteur)
       OTEL_METRICS_EXPORTER: none
       OTEL_LOGS_EXPORTER: none
       OTEL_PROPAGATORS: tracecontext
       OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-      # Export synchrone en fin de requête : si Alloy est arrêté, on perd la trace, pas 10 s par page
+      # Export en fin de requête, après l'envoi de la réponse (fastcgi_finish_request dans
+      # app/otel/bootstrap.php) : si Alloy est arrêté, on perd la trace et le worker PHP attend 500 ms
       OTEL_EXPORTER_OTLP_TIMEOUT: "500"
       OTEL_PHP_DEBUG_SCOPES_DISABLED: "true"
       OTEL_RESOURCE_ATTRIBUTES: service.version=${APP_VERSION:-local},deployment.environment=prod-test

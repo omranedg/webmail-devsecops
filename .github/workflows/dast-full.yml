@@ -1,0 +1,116 @@
+# DAST complet authentifié — gate 3 (docs/architecture.md §5, scénario S2)
+#
+# ZAP Automation Framework (security/zap/full-scan.yaml) : connexion par navigateur avec le compte de
+# test "zap", exploration, scan actif. Cible : un environnement éphémère démarré avec l'image exacte qui
+# part en prod de test (par digest). Un scan actif écrit des données (formulaires, notes) : il ne vise
+# donc jamais la prod de test elle-même.
+#
+# Appelé par devsecops.yml (push sur main, après la signature), par nightly.yml, ou à la main.
+# Sortie "blocked" : true si la politique refuse la version → rollback de la prod de test.
+# Une erreur technique (ZAP sans rapport) fait échouer le workflow sans déclencher de rollback.
+name: dast-full
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: Image Roundcube à analyser (de préférence par digest)
+        required: true
+        type: string
+    outputs:
+      blocked:
+        description: "true si la gate 3 refuse la version"
+        value: ${{ jobs.zap-full.outputs.blocked }}
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image Roundcube à analyser
+        required: true
+        default: ghcr.io/omranedg/webmail-roundcube:main
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c # 2.17.1
+  CONFTEST_IMAGE: openpolicyagent/conftest@sha256:0e77cdf7c1fcde035f3c579e4aaa6664ee2a8be5777eaa9af9f520cdd02280c0 # 0.71.1
+
+jobs:
+  zap-full:
+    name: ZAP complet authentifié (gate 3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      packages: read # image GHCR
+    outputs:
+      blocked: ${{ steps.gate.outputs.blocked }}
+    env:
+      ROUNDCUBE_IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Environnement éphémère (image publiée)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          scripts/ci/ephemeral-env.sh up
+      - name: ZAP Automation Framework (connexion, exploration, scan actif)
+        run: |
+          mkdir -p reports/zap && chmod 0777 reports reports/zap
+          ZAP_PASSWORD="$(cat deploy/secrets/mail_zap_password.txt)"
+          export ZAP_PASSWORD
+          set +e
+          docker run --rm --network host --add-host webmail.lab.local:127.0.0.1 -e ZAP_PASSWORD \
+            -v "$PWD/security/zap":/zap/plans:ro -v "$PWD/reports/zap":/zap/wrk:rw \
+            "$ZAP_IMAGE" zap.sh -cmd -autorun /zap/plans/full-scan.yaml
+          rc=$?
+          set -e
+          echo "ZAP Automation Framework : code de sortie $rc"
+          if [ ! -s reports/zap/zap-full.json ]; then
+            echo "::error::ZAP n'a pas produit de rapport (code $rc) : scan impossible, aucune décision prise"
+            exit 1
+          fi
+          cp reports/zap/zap-full.json reports/zap-full.json
+      - name: Gate 3 (même politique que security-gate, constats DAST)
+        id: gate
+        run: |
+          python3 scripts/ci/security_report.py normalize --reports reports --only zap-full.json \
+            --event main --commit "$GITHUB_SHA" --output reports/findings-dast.json
+          conftest() { docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" "$@"; }
+          conftest test reports/findings-dast.json --policy security/policy --data security/exceptions.yaml \
+            --namespace gate --output json --no-fail > reports/verdict-dast.json
+          conftest parse security/exceptions.yaml > reports/exceptions.json
+          set +e
+          python3 scripts/ci/security_report.py report --findings reports/findings-dast.json \
+            --verdict reports/verdict-dast.json --name "gate 3 · ZAP complet authentifié" --output reports/gate3.md
+          rc=$?
+          set -e
+          cat reports/gate3.md >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/security_report.py metrics --findings reports/findings-dast.json \
+            --verdict reports/verdict-dast.json --exceptions reports/exceptions.json --stage gate3 \
+            --output reports/metrics-gate3.prom
+          if [ "$rc" -ne 0 ]; then
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Gate 3 : constats DAST bloquants, version refusée"
+            exit 1
+          fi
+          echo "blocked=false" >> "$GITHUB_OUTPUT"
+      - name: Journaux de la pile (en cas d'échec)
+        if: failure()
+        run: scripts/ci/ephemeral-env.sh logs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dast-full-reports
+          path: |
+            reports/zap/
+            reports/zap-full.json
+            reports/findings-dast.json
+            reports/verdict-dast.json
+            reports/gate3.md
+            reports/metrics-gate3.prom
+          if-no-files-found: ignore

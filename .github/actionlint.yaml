@@ -1,0 +1,5 @@
+# actionlint (vérification des workflows) : étiquette du runner auto-hébergé de la VM.
+#   docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest
+self-hosted-runner:
+  labels:
+    - webmail-vm

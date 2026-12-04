@@ -39,3 +39,11 @@ write observability/secrets/smtp_password          "$(random 24)"
 for channel in alertes critique securite; do
     write "observability/secrets/discord_${channel}_url" "https://discord.com/api/webhooks/0/A_REMPLACER"
 done
+
+# Gestion des vulnérabilités (DefectDojo, profil vuln) : fichier d'environnement lu par Compose
+write deploy/secrets/defectdojo_db_password.txt "$(random 32)"
+write deploy/secrets/defectdojo.env "$(printf '%s\n' \
+    "DD_SECRET_KEY=$(random 50)" \
+    "DD_CREDENTIAL_AES_256_KEY=$(random 32)" \
+    "DD_ADMIN_PASSWORD=$(random 24)" \
+    "DD_DATABASE_URL=postgresql://defectdojo:$(cat deploy/secrets/defectdojo_db_password.txt)@dd-postgres:5432/defectdojo")"

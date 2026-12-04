@@ -36,6 +36,37 @@ groups:
           summary: "Pic de requêtes bloquées par le WAF"
           description: "{{ $value }} requêtes bloquées par ModSecurity en 5 min."
 
+      - alert: ShellDansConteneur
+        # Falco (deploy/compose.runtime.yml, scénario S10) : règle "Terminal shell in container"
+        expr: |
+          sum by (container) (
+            count_over_time(
+              {service="falco"} |= "Terminal shell in container"
+              | json container="output_fields[\"container.name\"]"
+              [2m]
+            )
+          ) > 0
+        labels: { severity: critical, category: security, service: falco }
+        annotations:
+          summary: "Shell interactif ouvert dans le conteneur {{ $labels.container }}"
+          description: "Falco a vu un shell avec terminal dans {{ $labels.container }} : accès manuel à justifier, ou intrusion."
+
+      - alert: FalcoAlerteCritique
+        # Toute règle Falco de priorité Critical ou plus (écriture sous /etc, binaire modifié…)
+        expr: |
+          sum by (rule) (
+            count_over_time(
+              {service="falco"}
+              | json priority="priority", rule="rule"
+              | priority =~ "Critical|Alert|Emergency"
+              [5m]
+            )
+          ) > 0
+        labels: { severity: critical, category: security, service: falco }
+        annotations:
+          summary: "Falco : {{ $labels.rule }}"
+          description: "Comportement critique détecté en exécution ({{ $value }} événement(s) en 5 min)."
+
   - name: messagerie-logs
     interval: 1m
     rules:

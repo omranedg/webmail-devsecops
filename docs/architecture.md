@@ -131,10 +131,11 @@ flowchart TB
 | Évènement | Ce qui s'exécute | Où |
 |---|---|---|
 | `push` sur une branche de travail | Contrôles rapides : tests, secrets, SAST, SCA, IaC (non bloquants sauf secrets) | Runners GitHub hébergés |
-| `pull_request` vers `main` | Pipeline complète + environnement **éphémère** + **ZAP baseline** → **politique bloquante** | Runners GitHub hébergés |
-| `push` sur `main` (merge) | Pipeline complète → build, signature → **déploiement en production de test** → ZAP complet authentifié → vérification post-déploiement | Hébergés puis **runner auto-hébergé** |
-| `schedule` (nuit) **[EXT]** | Re-scan Trivy de l'image *en production* (nouvelles CVE sans changement de code) + ZAP complet | Runner auto-hébergé |
-| `workflow_dispatch` | Test de charge k6, re-déploiement, démo | Runner auto-hébergé |
+| `pull_request` vers `main` | Pipeline complète + environnement **éphémère** (smoke test, **ZAP baseline**, k6 smoke) → **politique bloquante** + commentaire de PR | Runners GitHub hébergés |
+| `push` sur `main` (merge) | Pipeline complète → image poussée sur GHCR, **signée** (Cosign), **SBOM attesté**, **provenance SLSA** → en parallèle : **ZAP complet authentifié** (gate 3) et **déploiement en production de test** (signature vérifiée, smoke test, k6 contre le SLO) → rollback automatique si l'un échoue → publication des résultats | Hébergés puis **runner auto-hébergé** |
+| `schedule` (nuit) **[EXT]** | Re-scan Trivy de l'image *déployée* (nouvelles CVE sans changement de code, catalogue CISA KEV) → ticket GitHub si bloquant ; ZAP complet | Runners hébergés |
+| `schedule` (hebdo) **[EXT]** | OpenSSF Scorecard : note des pratiques de sécurité du dépôt (onglet Security, badge) | Runners hébergés |
+| `workflow_dispatch` | Test de charge k6 (`load-test.yml` : smoke, load, stress, spike, soak), ZAP complet à la demande (`dast-full.yml`) | Runner auto-hébergé ou éphémère |
 | Pre-commit (poste du dév.) **[EXT]** | Gitleaks + Semgrep + lint avant même le commit (*shift left*) | Poste |
 
 La branche `main` est **protégée** : PR obligatoire, check `security-gate` requis, pas de push direct.
@@ -147,22 +148,28 @@ flowchart LR
     T --> S["Secrets<br/>Gitleaks"]
     T --> A["SAST<br/>Semgrep"]
     T --> C["SCA<br/>Trivy fs"]
-    T --> I["Dockerfile / IaC<br/>Hadolint · Trivy config"]
-    Q & S & A & C & I --> B["Build image"]
-    B --> IS["Scan image<br/>Trivy + SBOM CycloneDX"]
-    IS --> G1{"Gate 1<br/>(statique)"}
-    G1 -->|refus| X1(["Échec + rapport PR"])
-    G1 -->|PR| E["Env. éphémère<br/>+ ZAP baseline"]
-    E --> G2{"Gate 2<br/>(dynamique)"}
-    G1 -->|main| P["Push GHCR<br/>+ Cosign"]
-    P --> D["Déploiement<br/>prod de test"]
-    D --> SM["Smoke tests"] --> Z["ZAP complet<br/>authentifié"]
+    T --> I["Dockerfile / IaC<br/>Hadolint · Trivy config<br/>Conftest Compose"]
+    T --> B["Build image<br/>Trivy image + SBOM"]
+    B --> E["Env. éphémère<br/>smoke · ZAP baseline · k6"]
+    Q & S & A & C & I & E --> G1{"security-gate<br/>(OPA / Conftest)"}
+    G1 -->|refus| X1(["Échec + commentaire PR"])
+    G1 -->|main| P["Signature Cosign<br/>SBOM attesté · SLSA<br/>tag main"]
+    P --> Z["ZAP complet authentifié<br/>(env. éphémère, même digest)"]
+    P --> D["Déploiement prod de test<br/>cosign verify"]
+    D --> V["Smoke + k6<br/>SLO p95 < 800 ms"]
+    V -->|dégradation| RB(["Rollback<br/>+ annotation Grafana"])
     Z --> G3{"Gate 3"}
-    G3 -->|refus| RB(["Rollback<br/>+ alerte"])
-    G3 -->|accord| V["Vérif. SLO<br/>post-déploiement"]
-    V -->|dégradation| RB
-    V -->|OK| R(["Publication résultats<br/>DefectDojo · métriques · annotation"])
+    G3 -->|refus| RB
+    V & G3 -->|OK| R(["Publication<br/>DefectDojo · Pushgateway · DORA"])
 ```
+
+Mise en œuvre (`.github/workflows/devsecops.yml`) :
+
+- **Une seule décision avant livraison** : le job `security-gate` attend les analyses statiques *et* l'environnement éphémère ; la politique (`security/policy/gate.rego`) voit tous les constats normalisés d'un coup. Les gates 1 et 2 de la conception sont donc fusionnées, ce qui évite un second passage de Conftest.
+- **Image immuable** : sur `main`, l'image est poussée sous `sha-<commit>` *avant* la décision (pour être scannée et testée telle quelle), mais seule la signature posée *après* la décision la rend déployable : le déploiement vérifie la signature (`cosign verify`) et l'attestation SBOM, une image non signée n'est jamais démarrée.
+- **ZAP complet sur un environnement éphémère, pas sur la prod de test** : le scan actif soumet des formulaires, envoie des e-mails et crée des notes ; on évite de polluer les données de la prod de test et on scanne exactement le digest signé. Il tourne en parallèle du déploiement ; s'il trouve des constats bloquants (gate 3), le job `rollback-dast` revient à la version précédente.
+- **Vérification post-déploiement** (`scripts/deploy/deploy.sh`) : page de connexion, smoke test fonctionnel, puis k6 avec le SLO de latence (p95 < 800 ms) comme seuil ; un échec déclenche `scripts/deploy/rollback.sh`, une annotation Grafana et les métriques DORA (`deploy_runs_total{result="rollback"}`, temps de rétablissement).
+- **Réutilisable** : `dast-full.yml` (appelé par la pipeline et par le scan nocturne), `load-test.yml` (k6 à la demande), `nightly.yml` (re-scan), `scorecard.yml`.
 
 | Étape | Outil | Sortie | Niveau |
 |---|---|---|---|
@@ -174,7 +181,10 @@ flowchart LR
 | Dockerfile / IaC | **Hadolint**, **Trivy config** (compose, Dockerfile) | SARIF | [EXT] |
 | Scan d'image | **Trivy image** | JSON | Socle |
 | SBOM | Trivy → **CycloneDX** (attaché à l'image) | CycloneDX | [EXT] |
+| Politique Compose | **Conftest** (`security/policy/compose`, règles CMP-001 à CMP-009 : digest, ports, privilèges, socket Docker…) | JSON → gate | [EXT] |
 | Signature | **Cosign** *keyless* (OIDC GitHub, sans clé stockée) | signature + attestation | [EXT] |
+| Provenance | **SLSA** (`actions/attest-build-provenance`, vérifiable par `gh attestation verify`) | attestation in-toto | [EXT] |
+| Performance | **k6** : smoke en CI, SLO après déploiement, profils load/stress/spike/soak à la demande | JSON + Prometheus | Socle |
 | DAST | **OWASP ZAP** : *baseline* (passif) sur PR ; *full* authentifié (Automation Framework) sur `main` | JSON, HTML, SARIF | Socle |
 | Décision | **OPA / Conftest** (politique en Rego) | verdict + résumé | Socle |
 | Rapport | Résumé de job, **commentaire automatique sur la PR**, onglet Security de GitHub, DefectDojo | — | Socle |
@@ -199,11 +209,11 @@ Tous les rapports sont **normalisés** dans un format commun (`scanner, règle, 
 
 - **Exceptions (acceptation de risque)** : `security/exceptions.yaml` liste l'identifiant du constat, sa justification, son responsable et sa **date d'expiration**. Une exception expirée redevient bloquante automatiquement.
 - **SLA de correction** (dans DefectDojo) : critique 7 j · haute 30 j · moyenne 90 j · faible au mieux.
-- **DefectDojo [EXT]** centralise tous les scanners : déduplication, suivi d'état, SLA, acceptations de risque, rapports consolidés. Il tourne sur le poste à la demande (profil Compose), et les imports passent par l'API depuis le runner auto-hébergé.
+- **DefectDojo [EXT]** centralise tous les scanners : déduplication, suivi d'état, SLA, acceptations de risque, rapports consolidés. Il tourne dans la VM à la demande (profil Compose `vuln`, `deploy/compose.vuln.yml`), et les imports passent par son API depuis le runner auto-hébergé (`scripts/defectdojo-import.sh`, ré-import idempotent par engagement « CI/CD <branche> »).
 
 ### 5.4 Chaîne d'approvisionnement logicielle [EXT]
 
-Images de base épinglées par **digest** · actions GitHub épinglées par **SHA** · Dependabot sur `composer`, `docker` et `github-actions` · SBOM CycloneDX attaché à chaque image · signature **Cosign** vérifiée (`cosign verify`) **avant** chaque déploiement. Une image non signée par la pipeline n'est jamais déployée.
+Images de base **et** images Compose épinglées par **digest** (contrôlé par la politique CMP-001) · actions GitHub épinglées par **SHA** · Dependabot sur `composer`, `docker`, `docker-compose` et `github-actions` · SBOM CycloneDX attesté sur chaque image · **provenance SLSA** · signature **Cosign** vérifiée (`cosign verify`) **avant** chaque déploiement · **OpenSSF Scorecard** chaque semaine. Une image non signée par la pipeline n'est jamais déployée.
 
 ---
 

@@ -1,0 +1,130 @@
+# Tests de charge à la demande (bloc 7, scénario S3) : onglet Actions → load-test → Run workflow.
+#
+#   cible "prod-test" : la prod de test de la VM, depuis le runner auto-hébergé. Les métriques k6
+#     partent dans Prometheus (tableau de bord « Tests de charge k6 »), à côté du CPU, de la RAM et
+#     des temps de réponse du webmail ; annotations Grafana au début et à la fin du tir ;
+#   cible "ephemere" : un environnement éphémère sur un runner GitHub, avec l'image :main (dernière
+#     image signée). Utile sans la VM ; résultats dans le résumé du job.
+#
+# Les seuils de tests/load/webmail.js font échouer le workflow s'ils ne sont pas tenus.
+name: load-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Profil de charge
+        type: choice
+        options: [smoke, load, stress, spike, soak]
+        default: load
+      duration:
+        description: Durée du palier, par exemple 5m (vide = durée par défaut du profil)
+        type: string
+        default: ""
+      target:
+        description: Cible
+        type: choice
+        options: [prod-test, ephemere]
+        default: prod-test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test
+  cancel-in-progress: false
+
+env:
+  K6_IMAGE: grafana/k6@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 # 2.4.0
+
+jobs:
+  prod-test:
+    name: k6 ${{ inputs.scenario }} → prod de test (VM)
+    if: inputs.target == 'prod-test' && vars.SELF_HOSTED_RUNNER == 'true'
+    runs-on: [self-hosted, linux, webmail-vm]
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tir k6 (métriques → Prometheus, annotations Grafana)
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/srv/webmail' }}
+          SCENARIO: ${{ inputs.scenario }}
+          DURATION: ${{ inputs.duration }}
+        run: scripts/load/run-k6.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: k6-${{ inputs.scenario }}
+          path: reports/k6-*.json
+          if-no-files-found: ignore
+
+  runner-missing:
+    name: Runner auto-hébergé non activé
+    if: inputs.target == 'prod-test' && vars.SELF_HOSTED_RUNNER != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::La cible prod-test passe par le runner de la VM : voir scripts/vm/install-runner.sh, puis la variable SELF_HOSTED_RUNNER=true. Sinon, choisir la cible « ephemere »."
+          exit 1
+
+  ephemere:
+    name: k6 ${{ inputs.scenario }} → environnement éphémère
+    if: inputs.target == 'ephemere'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: read # image GHCR
+    env:
+      ROUNDCUBE_IMAGE: ghcr.io/omranedg/webmail-roundcube:main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Environnement éphémère (image :main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          scripts/ci/ephemeral-env.sh up
+      - name: Tir k6
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+          DURATION: ${{ inputs.duration }}
+        run: |
+          mkdir -p reports && chmod 0777 reports
+          K6_PASSWORD="$(cat deploy/secrets/mail_k6_password.txt)"
+          export K6_PASSWORD
+          docker run --rm --network host --add-host webmail.lab.local:127.0.0.1 \
+            -v "$PWD/tests/load":/scripts:ro -v "$PWD/reports":/reports -e K6_PASSWORD \
+            -e SCENARIO -e TESTID="$SCENARIO-gha-$GITHUB_RUN_ID" ${DURATION:+-e DURATION} \
+            "$K6_IMAGE" run --no-usage-report --summary-export "/reports/k6-$SCENARIO.json" /scripts/webmail.js
+      - name: Résumé
+        if: always()
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib
+          p = pathlib.Path(f"reports/k6-{os.environ['SCENARIO']}.json")
+          if p.is_file():
+              m = json.loads(p.read_text())["metrics"]
+              d, f, c = m.get("http_req_duration", {}), m.get("http_req_failed", {}), m.get("checks", {})
+              reqs, vus = m.get("http_reqs", {}), m.get("vus_max", {})
+              print(f"### k6 {os.environ['SCENARIO']} : environnement éphémère, image :main\n")
+              print("| requêtes | débit | utilisateurs max | p95 | p99 | erreurs | checks |\n|---|---|---|---|---|---|---|")
+              print(f"| {reqs.get('count', 0):.0f} | {reqs.get('rate', 0):.1f}/s | {vus.get('value', vus.get('max', 0)):.0f} "
+                    f"| {d.get('p(95)', 0):.0f} ms | {d.get('p(99)', 0):.0f} ms "
+                    f"| {f.get('value', 0) * 100:.2f} % | {c.get('value', 0) * 100:.1f} % |")
+          PY
+      - name: Journaux de la pile (en cas d'échec)
+        if: failure()
+        run: scripts/ci/ephemeral-env.sh logs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: k6-${{ inputs.scenario }}-ephemere
+          path: reports/k6-*.json
+          if-no-files-found: ignore

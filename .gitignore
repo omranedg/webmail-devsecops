@@ -13,6 +13,9 @@ vendor/
 # Rapports générés par la pipeline
 reports/
 
+# Historique des déploiements de la prod de test (scripts/deploy/)
+.deploy/
+
 # Poste de travail
 .idea/
 .vscode/
