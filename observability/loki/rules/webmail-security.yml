@@ -37,19 +37,21 @@ groups:
           description: "{{ $value }} requêtes bloquées par ModSecurity en 5 min."
 
       - alert: ShellDansConteneur
-        # Falco (deploy/compose.runtime.yml, scénario S10) : règle "Terminal shell in container"
+        # Falco (deploy/compose.runtime.yml, scénario S10) : règle "Terminal shell in container".
+        # Le conteneur visé est extrait dans "cible" : le label "container" existe déjà sur le flux
+        # (posé par Alloy, c'est le conteneur Falco lui-même) et Loki renommerait une extraction du même nom.
         expr: |
-          sum by (container) (
+          sum by (cible) (
             count_over_time(
               {service="falco"} |= "Terminal shell in container"
-              | json container="output_fields[\"container.name\"]"
+              | json cible="output_fields[\"container.name\"]"
               [2m]
             )
           ) > 0
         labels: { severity: critical, category: security, service: falco }
         annotations:
-          summary: "Shell interactif ouvert dans le conteneur {{ $labels.container }}"
-          description: "Falco a vu un shell avec terminal dans {{ $labels.container }} : accès manuel à justifier, ou intrusion."
+          summary: "Shell interactif ouvert dans le conteneur {{ $labels.cible }}"
+          description: "Falco a vu un shell avec terminal dans {{ $labels.cible }} : accès manuel à justifier, ou intrusion."
 
       - alert: FalcoAlerteCritique
         # Toute règle Falco de priorité Critical ou plus (écriture sous /etc, binaire modifié…)

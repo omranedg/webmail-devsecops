@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "$1"; } # tr coupé par head : pas de « Broken pipe »
 
 write() {
     local file="$1" value="$2"
@@ -36,7 +36,7 @@ done
 # Observabilité
 write observability/secrets/grafana_admin_password "$(random 24)"
 write observability/secrets/smtp_password          "$(random 24)"
-for channel in alertes critique securite; do
+for channel in alertes critique securite; do # vraies URL : scripts/set-discord-webhooks.sh
     write "observability/secrets/discord_${channel}_url" "https://discord.com/api/webhooks/0/A_REMPLACER"
 done
 

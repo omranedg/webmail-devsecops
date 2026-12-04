@@ -35,7 +35,7 @@ services:
       SSL_OCSP_STAPLING: "off"
       # Sous-réseau fixe du réseau observability (déclaré dans compose.observability.yml)
       METRICS_ALLOW_FROM: 172.30.10.0/24
-      # DetectionOnly au départ, puis On une fois les faux positifs du webmail réglés
+      # On en prod de test (deploy/.env) ; DetectionOnly par défaut : environnement éphémère, DAST de l'application
       MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-DetectionOnly}
       BLOCKING_PARANOIA: "1"
       MODSEC_AUDIT_LOG: /dev/stdout

@@ -9,9 +9,8 @@
   "refresh": "30s",
   "time": { "from": "now-1h", "to": "now" },
   "annotations": { "list": [
-    { "name": "Déploiements", "enable": true, "iconColor": "purple",
-      "datasource": { "type": "grafana", "uid": "-- Grafana --" },
-      "target": { "type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100 } }
+    {"name": "Déploiements", "enable": true, "iconColor": "purple", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100}},
+    {"name": "Rollbacks", "enable": true, "iconColor": "red", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["rollback"], "matchAny": true, "limit": 100}}
   ] },
   "templating": { "list": [] },
   "panels": [

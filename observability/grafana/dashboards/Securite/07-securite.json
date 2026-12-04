@@ -9,10 +9,14 @@
   "refresh": "1m",
   "time": { "from": "now-24h", "to": "now" },
   "templating": { "list": [] },
+  "annotations": { "list": [
+    {"name": "Déploiements", "enable": true, "iconColor": "purple", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100}},
+    {"name": "Rollbacks", "enable": true, "iconColor": "red", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["rollback"], "matchAny": true, "limit": 100}}
+  ] },
   "panels": [
     { "id": 1, "type": "stat", "title": "Constats actifs par sévérité (dernière pipeline)", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 5 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "sum by (severity) (appsec_findings{status=\"active\"})", "legendFormat": "{{severity}}" } ],
+      "targets": [ { "refId": "A", "expr": "sum by (severity) (appsec_findings{status=\"active\", stage=\"gate1\"})", "legendFormat": "{{severity}}" } ],
       "fieldConfig": { "defaults": { "unit": "none" }, "overrides": [
         { "matcher": { "id": "byName", "options": "critical" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }, { "id": "displayName", "value": "Critique" } ] },
         { "matcher": { "id": "byName", "options": "high" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }, { "id": "displayName", "value": "Haute" } ] },
@@ -29,7 +33,7 @@
 
     { "id": 3, "type": "timeseries", "title": "Constats actifs par scanner", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "sum by (scanner) (appsec_findings{status=\"active\"})", "legendFormat": "{{scanner}}" } ],
+      "targets": [ { "refId": "A", "expr": "sum by (scanner, stage) (appsec_findings{status=\"active\"})", "legendFormat": "{{scanner}} ({{stage}})" } ],
       "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "lineInterpolation": "stepAfter" } } } },
 
     { "id": 4, "type": "timeseries", "title": "Requêtes bloquées par le WAF (403 ModSecurity)", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },

@@ -6,8 +6,8 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-12-04
-- **Bloc en cours :** Bloc 2 (CI sécurité), poussé sur la branche `bloc2-ci-securite` : PR #2 vers `main` ouverte, tous les checks verts, **fusion en attente**
-- **Ensuite :** fusionner la PR #2, puis démonstration S1. Dépôt public : https://github.com/omranedg/webmail-devsecops
+- **Bloc en cours :** blocs 3, 5, 6 et 7 écrits et testés en local, PR #6 (`bloc3-livraison-dast`) verte. Restent à faire **sur la VM** : runner auto-hébergé, webhooks Discord, captures ; puis le bloc 8 (rapport, présentation)
+- **Ensuite :** fusionner la PR #6, installer le runner (`sudo scripts/vm/install-runner.sh`), premier déploiement automatique. Dépôt public : https://github.com/omranedg/webmail-devsecops
 - **Copies du dépôt :** édition dans WSL (`~/webmail-devsecops`, `gh` connecté) → GitHub (référence, CI) → exécution dans la VM VMware `webmail` (`~/webmail-devsecops`, mise à jour par `git pull`, aucun identifiant GitHub dans la VM). Les secrets et certificats, hors git, existent dans WSL et dans la VM.
 - **La stack tourne dans la VM `webmail`** (plus dans WSL depuis le 2026-12-03) : les 18 services démarrent, les 16 cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki. Windows y accède par un tunnel SSH (lanceurs du dossier projet sur le Bureau).
 
@@ -27,7 +27,7 @@
 - [ ] Taille de l'équipe, et qui prend quel bloc
 - [ ] Date de rendu / soutenance
 - [x] Compte GitHub : `omranedg` (dépôt `omranedg/webmail-devsecops`)
-- [ ] Canal de notification : Discord (par défaut) ou Telegram
+- [ ] Canal de notification : Discord (par défaut) ou Telegram ; l'e-mail à `admin@lab.local` fonctionne déjà
 
 ---
 
@@ -58,7 +58,7 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** deux utilisateurs de test s'envoient un e-mail et y attachent une note via `https://webmail.lab.local`.
 
-### Bloc 2 — CI sécurité ⏳ PR #2 verte, fusion en attente
+### Bloc 2 — CI sécurité ✅
 - [x] Jobs : PHPUnit, Gitleaks, Semgrep (+ règles maison), Trivy fs/config, Hadolint (images Docker épinglées par digest, actions par SHA)
 - [x] Build de l'image + scan Trivy + SBOM CycloneDX (`apk upgrade` dans l'image : 86 CVE Alpine → 0)
 - [x] Normalisation des constats + politique Conftest (12 tests) + `exceptions.yaml` + CISA KEV — validé en local : bloque l'ancienne image, accepte la nouvelle
@@ -67,16 +67,18 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
   - anomalie côté GitHub : l'analyse `trivy-config` de la PR affiche « Unknown Error » (0 résultat) alors que l'envoi a réussi ; sur la branche, la même analyse montre bien son constat, et `security-gate` le compte depuis ses propres rapports
 - [x] Pre-commit (Gitleaks, Semgrep, hygiène) installé dans WSL ; Dependabot ; modèle de PR
 - [x] `security-gate` en check obligatoire sur `main` : seul check requis, réservé à GitHub Actions, et il échoue dès qu'un des 6 jobs n'est pas vert. Les administrateurs du dépôt peuvent encore passer outre (`enforce_admins` désactivé)
-- [ ] Démonstration S1 : branche `demo/s1-sqli`, PR bloquée
+- [x] Démonstration S1 : branche `demo/s1-sqli`, `security-gate` en échec sur la PR (Semgrep, injection SQL haute), merge bloqué ; rejouable par `scripts/demo/s1-injection-sql.sh`
 
 **Terminé quand :** une PR contenant une SQLi volontaire est bloquée avec un rapport lisible (scénario S1).
 
-### Bloc 3 — CD & DAST
-- [ ] Push GHCR + signature Cosign
-- [ ] Environnement éphémère + ZAP baseline sur PR
-- [ ] Déploiement sur la prod de test (runner auto-hébergé) avec `cosign verify`
-- [ ] ZAP complet authentifié (Automation Framework)
-- [ ] Smoke tests + rollback
+### Bloc 3 — CD & DAST ⏳ écrit et vert en CI, déploiement en attente du runner
+- [x] Push GHCR (`sha-<commit>`) + signature Cosign *keyless* + SBOM attesté + provenance SLSA, tag `main` posé après la décision
+- [x] Environnement éphémère sur chaque PR et sur `main` : smoke test, ZAP baseline, k6 smoke, résultats dans `security-gate`
+- [x] Politique Compose (Conftest, CMP-001 à CMP-009, 12 tests) dans le job IaC ; images de l'observabilité épinglées par digest
+- [ ] Déploiement sur la prod de test (runner auto-hébergé) avec `cosign verify` : `scripts/deploy/deploy.sh` écrit, runner à installer (`scripts/vm/install-runner.sh`)
+- [x] ZAP complet authentifié (Automation Framework, `dast-full.yml` réutilisable) sur un environnement éphémère avec le digest signé → gate 3 → rollback si bloquant
+- [x] Smoke tests + k6 contre le SLO (p95 < 800 ms) après déploiement, rollback automatique, annotations Grafana, métriques DORA
+- [x] Workflows annexes : re-scan nocturne de l'image déployée (+ KEV, ticket si bloquant), `load-test.yml`, OpenSSF Scorecard
 
 **Terminé quand :** un merge sur `main` déploie automatiquement et produit un rapport ZAP (scénario S2).
 
@@ -93,33 +95,36 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 
 **Terminé quand :** toutes les cibles Prometheus sont `UP`, et on navigue d'un log vers sa trace dans Grafana.
 
-### Bloc 5 — Visualisation & alerting ⏳ e-mail vérifié, Discord à brancher
+### Bloc 5 — Visualisation & alerting ⏳ Discord à brancher
 - [x] 8 tableaux de bord provisionnés en code (à relire visuellement)
 - [x] Règles d'alerte Prometheus (41, toutes saines) et Loki (4) + routage Alertmanager
   - S9 rejoué : Roundcube arrêté → `WebmailIndisponible` en attente puis déclenchée (~2 min 30) → e-mail à `admin@lab.local` → résolution au redémarrage
   - correction : secrets d'Alertmanager montés fichier par fichier (dossier en 0700 illisible pour `nobody`)
-- [ ] Notifications Discord : remplacer les webhooks factices de `observability/secrets/discord_*_url`
+- [ ] Notifications Discord : `scripts/set-discord-webhooks.sh` (saisie masquée des 3 URL, rechargement, alerte de test par canal) — à lancer sur la VM
 - [x] SLO + burn rate, règles d'anomalie (score z) — `SLOBurnRateRapide` s'est déclenchée après la panne S9, comme prévu
-- [ ] Annotations de déploiement
+- [x] Annotations de déploiement, de rollback et de tir k6 sur 6 tableaux de bord ; tableau de bord **DORA** (`Livraison/09-dora.json`)
 
 **Terminé quand :** une panne provoquée déclenche une notification puis se résout (scénario S9).
 
-### Bloc 6 — Gestion des vulnérabilités & sécurité en exécution
-- [ ] DefectDojo (profil `vuln`) + import automatique de tous les rapports
-- [ ] Métriques `appsec_findings` + tableau de bord Sécurité
-- [ ] Détection de force brute (règle Loki), re-scan nocturne
-- [ ] Options : CrowdSec, Falco
+### Bloc 6 — Gestion des vulnérabilités & sécurité en exécution ✅ (vérifié dans WSL, à rejouer sur la VM)
+- [x] DefectDojo 3.5 (profil `vuln`, `deploy/compose.vuln.yml`) + `scripts/defectdojo-import.sh` : 7 rapports de la démo S1 importés (16 constats actifs), ré-import idempotent
+- [x] Métriques `appsec_findings` par étape (gate1, gate3, nightly) + tableau de bord Sécurité
+- [x] Détection de force brute (règle Loki), re-scan nocturne
+- [x] WAF en blocage (`MODSEC_RULE_ENGINE=On`) sur la prod de test : smoke test et k6 sans faux positif, charge XSS refusée (403)
+- [x] Falco (profil `runtime`, sonde eBPF moderne, 3 capacités, sans réseau) + règles Loki `ShellDansConteneur` et `FalcoAlerteCritique`
 
 **Terminé quand :** les scénarios S5 et S7 sont démontrables.
 
 ### Bloc 7 — Charge & scénarios de démonstration
-- [ ] Scénarios k6 : smoke, charge, stress, pic, endurance, parcours utilisateur
-- [ ] Workflow `load-test.yml`
-- [ ] Scripts de démonstration S1 → S10 + captures
+- [x] Scénarios k6 : smoke, charge, stress, pic, endurance, parcours utilisateur (métriques dans Prometheus, seuil `P95_MAX`)
+- [x] Workflow `load-test.yml`
+- [x] Scripts de démonstration S1 → S10 (`scripts/demo/`, guide `docs/demonstrations.md`)
+- [ ] Captures de chaque scénario sur la VM
 
 **Terminé quand :** le scénario S3 complet est rejouable en une commande.
 
 ### Bloc 8 — Documentation & soutenance
+- [x] Modèle de menaces STRIDE (`docs/modele-menaces.md`), `SECURITY.md` (vérification des signatures), badges du README
 - [ ] Rapport : architecture, choix, configurations, résultats
 - [ ] Support de présentation + répétition de la démonstration
 
@@ -139,3 +144,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-11-30 | Bloc 2 écrit et validé en local (pipeline, security-gate Rego, règles Semgrep Roundcube, pre-commit, Dependabot). Push en attente : portée `workflow` manquante sur le jeton `gh`. Dossier projet créé sur le Bureau. Mise en pause, stack arrêtée. |
 | 2026-12-03 | Stack déplacée de WSL vers une VM VMware `webmail` (Ubuntu 26.04, 6 Go, Docker 29.1 sur un disque de données de 40 Go, `ufw`). Seuls les paquets Docker ont été téléchargés : les 18 images viennent de WSL (`docker save`, 1,2 Go), démarrage en `--pull never`. Piège : avec le store containerd, les images épinglées `nom:tag@sha256:…` ressortent de `docker save` sans nom ; il faut les retaguer (`docker tag sha256:<digest> nom:tag`). Le serveur de mail attend la création des comptes (~90 s) avant de lancer Dovecot. Smoke test OK, 16 cibles `UP`. Lanceurs Windows réécrits (VM + tunnel SSH). |
 | 2026-12-04 | Portée `workflow` ajoutée au jeton `gh`. Bloc 2 poussé, PR #2 ouverte vers `main` : 7 jobs verts au push et sur la PR, commentaire `security-gate` publié (3 constats `low` dans le Dockerfile), SARIF des 6 analyses dans l'onglet Security (anomalie GitHub « Unknown Error » sur `trivy-config` de la PR). VM synchronisée depuis GitHub par `git pull`. `security-gate` rendu obligatoire sur `main` (autres règles de protection inchangées). |
+| 2026-12-04 | PR #2 fusionnée, démo S1 vérifiée (merge bloqué). Bloc 3 écrit et vert en CI (PR #6) : environnement éphémère, signature, SBOM, SLSA, ZAP complet, déploiement et rollback scriptés. Trouvaille : sans collecteur, chaque page attendait le délai d'export OTLP ; réponse envoyée avant l'export (`fastcgi_finish_request`) : page de connexion 500 → 28 ms, p95 k6 711 → 90 ms. Blocs 5, 6, 7 : DefectDojo, Falco, WAF en blocage, DORA, scripts S1 → S10. La VM a planté (erreur graphique VMware) : tests faits dans WSL. |

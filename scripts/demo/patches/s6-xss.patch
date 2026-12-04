@@ -1,0 +1,13 @@
+diff --git a/app/plugins/mail_notes/mail_notes.php b/app/plugins/mail_notes/mail_notes.php
+index c5232e6..7fd1654 100644
+--- a/app/plugins/mail_notes/mail_notes.php
++++ b/app/plugins/mail_notes/mail_notes.php
+@@ -56,7 +56,7 @@ class mail_notes extends rcube_plugin
+                 'id'        => 'mail-notes-text',
+                 'rows'      => 3,
+                 'maxlength' => mail_notes_validator::MAX_LENGTH,
+-            ], rcube::Q($note, 'strict', false))
++            ], $note) // S6 : échappement retiré (XSS stockée)
+             . html::div('mail-notes-actions',
+                 html::tag('button', [
+                     'type'  => 'button',

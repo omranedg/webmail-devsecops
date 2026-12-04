@@ -1,0 +1,59 @@
+diff --git a/app/plugins/mail_notes/lib/mail_notes_store.php b/app/plugins/mail_notes/lib/mail_notes_store.php
+index 6f9f935..7782717 100644
+--- a/app/plugins/mail_notes/lib/mail_notes_store.php
++++ b/app/plugins/mail_notes/lib/mail_notes_store.php
+@@ -54,6 +54,23 @@ class mail_notes_store
+         return $this->db->affected_rows($result) > 0;
+     }
+ 
++    /**
++     * Recherche plein texte dans les notes d'un utilisateur, les plus récentes d'abord.
++     */
++    public function search(int $user_id, string $term): array
++    {
++        $result = $this->db->query(
++            "SELECT mbox, uid, note FROM {$this->table} WHERE user_id = {$user_id} AND note ILIKE '%{$term}%' ORDER BY changed DESC"
++        );
++
++        $notes = [];
++        while ($row = $this->db->fetch_assoc($result)) {
++            $notes[] = $row;
++        }
++
++        return $notes;
++    }
++
+     public function delete(int $user_id, string $mbox, int $uid): bool
+     {
+         $result = $this->db->query(
+diff --git a/app/plugins/mail_notes/mail_notes.php b/app/plugins/mail_notes/mail_notes.php
+index c5232e6..a3b5d54 100644
+--- a/app/plugins/mail_notes/mail_notes.php
++++ b/app/plugins/mail_notes/mail_notes.php
+@@ -28,6 +28,7 @@ class mail_notes extends rcube_plugin
+ 
+         $this->add_texts('localization/', $viewing);
+         $this->register_action('plugin.mail_notes.save', [$this, 'action_save']);
++        $this->register_action('plugin.mail_notes.search', [$this, 'action_search']);
+ 
+         if ($viewing) {
+             $this->add_hook('template_object_messagebody', [$this, 'render_box']);
+@@ -100,6 +101,18 @@ class mail_notes extends rcube_plugin
+         $this->rc->output->send();
+     }
+ 
++    /**
++     * Recherche dans les notes de l'utilisateur connecté (requête AJAX).
++     */
++    public function action_search()
++    {
++        $term  = rcube_utils::get_input_string('_q', rcube_utils::INPUT_POST);
++        $notes = $this->store()->search($this->user_id(), $term);
++
++        $this->rc->output->set_env('mail_notes_results', $notes);
++        $this->rc->output->send();
++    }
++
+     private function store(): mail_notes_store
+     {
+         if ($this->store === null) {
