@@ -6,8 +6,8 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-12-04
-- **Bloc en cours :** blocs 3, 5, 6 et 7 écrits et testés en local, PR #6 (`bloc3-livraison-dast`) verte. Restent à faire **sur la VM** : runner auto-hébergé, webhooks Discord, captures ; puis le bloc 8 (rapport, présentation)
-- **Ensuite :** fusionner la PR #6, installer le runner (`sudo scripts/vm/install-runner.sh`), premier déploiement automatique. Dépôt public : https://github.com/omranedg/webmail-devsecops
+- **Bloc en cours :** blocs 3, 5, 6 et 7 fusionnés (PR #6) ; premier passage sur `main` réussi (image signée, SBOM et provenance attestés, ZAP complet authentifié, gate 3 verte). Restent à faire **sur la VM** : runner auto-hébergé, webhooks Discord, captures ; puis le bloc 8 (rapport, présentation)
+- **Ensuite :** installer le runner (`sudo scripts/vm/install-runner.sh`), premier déploiement automatique. Dépôt public : https://github.com/omranedg/webmail-devsecops
 - **Copies du dépôt :** édition dans WSL (`~/webmail-devsecops`, `gh` connecté) → GitHub (référence, CI) → exécution dans la VM VMware `webmail` (`~/webmail-devsecops`, mise à jour par `git pull`, aucun identifiant GitHub dans la VM). Les secrets et certificats, hors git, existent dans WSL et dans la VM.
 - **La stack tourne dans la VM `webmail`** (plus dans WSL depuis le 2026-12-03) : les 18 services démarrent, les 16 cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki. Windows y accède par un tunnel SSH (lanceurs du dossier projet sur le Bureau).
 
@@ -71,12 +71,12 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** une PR contenant une SQLi volontaire est bloquée avec un rapport lisible (scénario S1).
 
-### Bloc 3 — CD & DAST ⏳ écrit et vert en CI, déploiement en attente du runner
-- [x] Push GHCR (`sha-<commit>`) + signature Cosign *keyless* + SBOM attesté + provenance SLSA, tag `main` posé après la décision
+### Bloc 3 — CD & DAST ⏳ vert sur `main`, déploiement en attente du runner
+- [x] Push GHCR (`sha-<commit>`) + signature Cosign *keyless* + SBOM attesté + provenance SLSA, tag `main` posé après la décision : réussi au premier passage sur `main` (commit `bb77957`)
 - [x] Environnement éphémère sur chaque PR et sur `main` : smoke test, ZAP baseline, k6 smoke, résultats dans `security-gate`
 - [x] Politique Compose (Conftest, CMP-001 à CMP-009, 12 tests) dans le job IaC ; images de l'observabilité épinglées par digest
 - [ ] Déploiement sur la prod de test (runner auto-hébergé) avec `cosign verify` : `scripts/deploy/deploy.sh` écrit, runner à installer (`scripts/vm/install-runner.sh`)
-- [x] ZAP complet authentifié (Automation Framework, `dast-full.yml` réutilisable) sur un environnement éphémère avec le digest signé → gate 3 → rollback si bloquant
+- [x] ZAP complet authentifié (Automation Framework, `dast-full.yml` réutilisable) sur un environnement éphémère avec le digest signé → gate 3 → rollback si bloquant. Premier résultat sur `main` : gate verte, aucun constat haut ; 2 moyens (en-tête CSP absent, anti-clickjacking sur une page statique), 1 bas, 6 informatifs ; connexion ZAP confirmée (« Authentication Request Identified »)
 - [x] Smoke tests + k6 contre le SLO (p95 < 800 ms) après déploiement, rollback automatique, annotations Grafana, métriques DORA
 - [x] Workflows annexes : re-scan nocturne de l'image déployée (+ KEV, ticket si bloquant), `load-test.yml`, OpenSSF Scorecard
 
@@ -145,3 +145,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-12-03 | Stack déplacée de WSL vers une VM VMware `webmail` (Ubuntu 26.04, 6 Go, Docker 29.1 sur un disque de données de 40 Go, `ufw`). Seuls les paquets Docker ont été téléchargés : les 18 images viennent de WSL (`docker save`, 1,2 Go), démarrage en `--pull never`. Piège : avec le store containerd, les images épinglées `nom:tag@sha256:…` ressortent de `docker save` sans nom ; il faut les retaguer (`docker tag sha256:<digest> nom:tag`). Le serveur de mail attend la création des comptes (~90 s) avant de lancer Dovecot. Smoke test OK, 16 cibles `UP`. Lanceurs Windows réécrits (VM + tunnel SSH). |
 | 2026-12-04 | Portée `workflow` ajoutée au jeton `gh`. Bloc 2 poussé, PR #2 ouverte vers `main` : 7 jobs verts au push et sur la PR, commentaire `security-gate` publié (3 constats `low` dans le Dockerfile), SARIF des 6 analyses dans l'onglet Security (anomalie GitHub « Unknown Error » sur `trivy-config` de la PR). VM synchronisée depuis GitHub par `git pull`. `security-gate` rendu obligatoire sur `main` (autres règles de protection inchangées). |
 | 2026-12-04 | PR #2 fusionnée, démo S1 vérifiée (merge bloqué). Bloc 3 écrit et vert en CI (PR #6) : environnement éphémère, signature, SBOM, SLSA, ZAP complet, déploiement et rollback scriptés. Trouvaille : sans collecteur, chaque page attendait le délai d'export OTLP ; réponse envoyée avant l'export (`fastcgi_finish_request`) : page de connexion 500 → 28 ms, p95 k6 711 → 90 ms. Blocs 5, 6, 7 : DefectDojo, Falco, WAF en blocage, DORA, scripts S1 → S10. La VM a planté (erreur graphique VMware) : tests faits dans WSL. |
+| 2026-12-04 | PR #6 fusionnée. Premier passage sur `main` : signature Cosign, attestations SBOM et SLSA, ZAP complet authentifié (gate 3 verte) ; déploiement ignoré faute de runner. Vérifiés dans WSL : S6 (403 du WAF), S7 (`ForceBruteSuspectee` en 20 s avec 6 workers en parallèle), S10 (Falco, bon conteneur nommé après correction du label), DefectDojo. |
