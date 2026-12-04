@@ -22,7 +22,7 @@ services:
   # L'image tourne sans root : 8443 (TLS) et 8080 (HTTP) dans le conteneur.
   waf:
     <<: [*common, *nnp]
-    image: owasp/modsecurity-crs:4.25.2-nginx-alpine-202611090911-lts@sha256:e0b128d9a4ea69f43822981704c348bffded61f2a0d69cca6b58b268e7462156
+    image: owasp/modsecurity-crs:4.25-nginx-alpine-202611300311-lts@sha256:def19e39c624e83149691624d6e915858e0b30ce390acaaa513fa9f7228972e7
     profiles: [app]
     depends_on:
       - roundcube
@@ -108,7 +108,7 @@ services:
 
   db:
     <<: [*common, *nnp]
-    image: postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     profiles: [app]
     environment:
       POSTGRES_DB: roundcube
@@ -131,7 +131,7 @@ services:
   # Postfix + Dovecot. Pas de no-new-privileges : postdrop est setgid.
   mailserver:
     <<: *common
-    image: mailserver/docker-mailserver:16.0.1-r3@sha256:bcadff942ec7e2afe1881cada582f439f0f82d62b207f437ecafdea6a784ac4d
+    image: mailserver/docker-mailserver:17.0.0-r3@sha256:2cc63be907fb6d7581d236bb35a37c0b518fb2087da8f87b751bad4f6ed5a4ca
     profiles: [app]
     hostname: mail.lab.local
     env_file: ./mailserver/mailserver.env
