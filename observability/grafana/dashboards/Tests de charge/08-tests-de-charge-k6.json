@@ -15,6 +15,10 @@
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "query": { "query": "label_values(k6_vus, testid)", "refId": "V" }, "refresh": 2, "sort": 2 }
   ] },
+  "annotations": { "list": [
+    {"name": "Tirs k6", "enable": true, "iconColor": "orange", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["load-test"], "matchAny": true, "limit": 100}},
+    {"name": "Déploiements", "enable": true, "iconColor": "purple", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100}}
+  ] },
   "panels": [
     { "id": 1, "type": "stat", "title": "Utilisateurs virtuels", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },

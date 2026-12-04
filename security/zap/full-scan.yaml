@@ -1,0 +1,88 @@
+# ZAP Automation Framework : scan complet authentifié du webmail (gate 3, scénario S2).
+# Lancé par .github/workflows/dast-full.yml contre un environnement éphémère construit avec l'image
+# exacte qui part en production de test. Le mot de passe du compte "zap" arrive par ${ZAP_PASSWORD}.
+env:
+  contexts:
+    - name: webmail
+      urls:
+        - https://webmail.lab.local/
+      includePaths:
+        - "https://webmail\\.lab\\.local/.*"
+      excludePaths:
+        # Garder la session ouverte et les données du compte de test intactes
+        - ".*_task=logout.*"
+        - ".*_action=(logout|delete|purge|expunge|move|copy|empty|import|upload|remove-attachment).*"
+        - ".*_task=settings.*_action=(save-pref|save-identity|delete-identity|delete-folder|purge).*"
+      authentication:
+        method: browser
+        parameters:
+          loginPageUrl: https://webmail.lab.local/
+          loginPageWait: 5
+          browserId: firefox-headless
+        verification:
+          method: response
+          loggedInRegex: "\"task\":\"(mail|addressbook|settings)\""
+          loggedOutRegex: "rcmloginuser"
+      sessionManagement:
+        method: autodetect
+      users:
+        - name: zap
+          credentials:
+            username: zap@lab.local
+            password: ${ZAP_PASSWORD}
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      maxAlertsPerRule: 10
+      scanOnlyInScope: true
+
+  # Pages authentifiées connues, pour que le spider parte de l'intérieur du webmail
+  - type: requestor
+    parameters:
+      user: zap
+    requests:
+      - url: https://webmail.lab.local/?_task=mail&_mbox=INBOX
+      - url: https://webmail.lab.local/?_task=mail&_action=compose
+      - url: https://webmail.lab.local/?_task=addressbook
+      - url: https://webmail.lab.local/?_task=settings
+
+  - type: spider
+    parameters:
+      context: webmail
+      user: zap
+      maxDuration: 3
+      maxDepth: 6
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: activeScan
+    parameters:
+      context: webmail
+      user: zap
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 20
+      threadPerHost: 4
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-full.json
+  - type: report
+    parameters:
+      template: traditional-xml
+      reportDir: /zap/wrk
+      reportFile: zap-full.xml
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-full.html
+      reportTitle: "Webmail : scan ZAP complet authentifié"

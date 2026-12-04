@@ -1,0 +1,104 @@
+# Surveillance nocturne de l'image déployée (bloc 6) — ghcr.io/omranedg/webmail-roundcube:main,
+# c'est-à-dire la dernière image signée par la pipeline de main.
+#   - rescan : Trivy avec la base de vulnérabilités du jour. Une CVE publiée après le déploiement
+#     apparaît ici sans attendre le prochain commit ; si la politique bloque (mêmes règles que main,
+#     CISA KEV compris), une issue de suivi est ouverte ou complétée ;
+#   - dast : ZAP complet authentifié (même workflow que la gate 3).
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC, hors des heures de travail
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/omranedg/webmail-roundcube:main
+  TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb          # 0.76.2
+  CONFTEST_IMAGE: openpolicyagent/conftest@sha256:0e77cdf7c1fcde035f3c579e4aaa6664ee2a8be5777eaa9af9f520cdd02280c0 # 0.71.1
+
+jobs:
+  rescan:
+    name: Rescan Trivy de l'image déployée
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read         # image GHCR
+      issues: write          # issue de suivi
+      security-events: write # SARIF dans l'onglet Security
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy (base de vulnérabilités du jour)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull --quiet "$IMAGE"
+          docker save --output image.tar "$IMAGE"
+          mkdir -p reports
+          trivy() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src "$TRIVY_IMAGE" "$@"; }
+          trivy image --quiet --input image.tar --format json --output reports/trivy-nightly.json
+          trivy convert --format sarif --output reports/trivy-nightly.sarif reports/trivy-nightly.json
+          curl -fsSL --max-time 30 -o reports/kev.json \
+            https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json || rm -f reports/kev.json
+      - name: Politique (mêmes règles que main)
+        id: gate
+        run: |
+          python3 scripts/ci/security_report.py normalize --reports reports --only trivy-nightly.json \
+            --event nightly --commit "$GITHUB_SHA" --kev reports/kev.json --output reports/findings.json
+          conftest() { docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" "$@"; }
+          conftest test reports/findings.json --policy security/policy --data security/exceptions.yaml \
+            --namespace gate --output json --no-fail > reports/verdict.json
+          conftest parse security/exceptions.yaml > reports/exceptions.json
+          if python3 scripts/ci/security_report.py report --findings reports/findings.json \
+            --verdict reports/verdict.json --name "rescan nocturne" --output reports/nightly.md; then
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat reports/nightly.md >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/security_report.py metrics --findings reports/findings.json \
+            --verdict reports/verdict.json --exceptions reports/exceptions.json --stage nightly \
+            --output reports/metrics-nightly.prom
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: reports/trivy-nightly.sarif
+          category: trivy-nightly
+      - name: Issue de suivi
+        if: steps.gate.outputs.blocked == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create rescan-nocturne --color B60205 --force \
+            --description "Vulnérabilité bloquante trouvée par le rescan nocturne (nightly.yml)" > /dev/null
+          num=$(gh issue list --label rescan-nocturne --state open --json number --jq '.[0].number // empty')
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body-file reports/nightly.md > /dev/null
+          else
+            gh issue create --label rescan-nocturne --body-file reports/nightly.md \
+              --title "Rescan nocturne : vulnérabilités bloquantes dans l'image déployée" > /dev/null
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: nightly-reports
+          path: |
+            reports/*.json
+            reports/*.md
+            reports/*.prom
+          if-no-files-found: ignore
+
+  dast:
+    name: DAST complet nocturne
+    uses: ./.github/workflows/dast-full.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ghcr.io/omranedg/webmail-roundcube:main

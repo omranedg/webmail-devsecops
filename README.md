@@ -1,5 +1,9 @@
 # Webmail DevSecOps & Observabilité
 
+[![devsecops](https://github.com/omranedg/webmail-devsecops/actions/workflows/devsecops.yml/badge.svg?branch=main)](https://github.com/omranedg/webmail-devsecops/actions/workflows/devsecops.yml)
+[![rescan nocturne](https://github.com/omranedg/webmail-devsecops/actions/workflows/nightly.yml/badge.svg)](https://github.com/omranedg/webmail-devsecops/actions/workflows/nightly.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/omranedg/webmail-devsecops/badge)](https://scorecard.dev/viewer/?uri=github.com/omranedg/webmail-devsecops)
+
 Projet des matières *Application Security* et *Monitoring de l'expérience et supervision des performances* :
 un webmail Roundcube sécurisé par une chaîne CI/CD automatisée (SAST, SCA, secrets, DAST, politique de blocage)
 et supervisé en continu (métriques, logs, traces, expérience utilisateur, alerting), dans une seule architecture.
@@ -8,6 +12,8 @@ et supervisé en continu (métriques, logs, traces, expérience utilisateur, ale
 - Contrat entre la stack applicative et la supervision : [docs/contrat-interfaces.md](docs/contrat-interfaces.md)
 - Avancement bloc par bloc : [ROADMAP.md](ROADMAP.md)
 - Supervision : [observability/README.md](observability/README.md)
+- Scénarios de démonstration S1 → S10 : [docs/demonstrations.md](docs/demonstrations.md)
+- Modèle de menaces (STRIDE) : [docs/modele-menaces.md](docs/modele-menaces.md) · politique de sécurité : [SECURITY.md](SECURITY.md)
 
 ## Démarrage local (Linux + Docker Engine)
 

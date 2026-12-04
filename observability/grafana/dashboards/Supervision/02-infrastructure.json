@@ -14,6 +14,10 @@
       "query": { "query": "label_values(container_memory_working_set_bytes{compose_service!=\"\"}, compose_service)", "refId": "V" },
       "refresh": 2, "sort": 1 }
   ] },
+  "annotations": { "list": [
+    {"name": "Déploiements", "enable": true, "iconColor": "purple", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100}},
+    {"name": "Tirs k6", "enable": true, "iconColor": "orange", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["load-test"], "matchAny": true, "limit": 100}}
+  ] },
   "panels": [
     { "id": 1, "type": "gauge", "title": "CPU de l'hôte Docker", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },

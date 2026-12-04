@@ -1,0 +1,12 @@
+diff --git a/app/plugins/mail_notes/mail_notes.php b/app/plugins/mail_notes/mail_notes.php
+index c5232e6..20f0dd3 100644
+--- a/app/plugins/mail_notes/mail_notes.php
++++ b/app/plugins/mail_notes/mail_notes.php
+@@ -20,6 +20,7 @@ class mail_notes extends rcube_plugin
+ 
+     public function init()
+     {
++        usleep(1_000_000); // S8 : « cache » mal configuré, 1 s ajoutée à chaque requête
+         require_once __DIR__ . '/lib/mail_notes_validator.php';
+         require_once __DIR__ . '/lib/mail_notes_store.php';
+ 

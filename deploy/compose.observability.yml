@@ -16,7 +16,7 @@ x-obs-defaults: &obs-defaults
 services:
   # Exécution unique : donne les volumes aux utilisateurs non-root de Tempo (10001) et Pushgateway (nobody)
   volumes-init:
-    image: busybox:1.36.1
+    image: busybox:1.36.1@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
     profiles: ["obs"]
     user: "0:0"
     restart: "no"
@@ -32,7 +32,7 @@ services:
 
   prometheus:
     <<: *obs-defaults
-    image: prom/prometheus:v3.4.0
+    image: prom/prometheus:v3.4.0@sha256:78ed1f9050eb9eaf766af6e580230b1c4965728650e332cd1ee918c0c4699775
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -57,7 +57,7 @@ services:
 
   alertmanager:
     <<: *obs-defaults
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
@@ -82,7 +82,7 @@ services:
 
   pushgateway:
     <<: *obs-defaults
-    image: prom/pushgateway:v1.11.0
+    image: prom/pushgateway:v1.11.0@sha256:99392035ae99754b40e579088710df184b6a730b77670148f44102ba9ee01d2f
     command: ["--persistence.file=/data/pushgateway.db", "--persistence.interval=1m"]
     volumes: [pushgateway-data:/data]
     depends_on:
@@ -94,7 +94,7 @@ services:
 
   loki:
     <<: *obs-defaults
-    image: grafana/loki:3.4.2
+    image: grafana/loki:3.4.2@sha256:58a6c186ce78ba04d58bfe2a927eff296ba733a430df09645d56cdc158f3ba08
     command: ["-config.file=/etc/loki/loki.yml"]
     volumes:
       - ../observability/loki/loki.yml:/etc/loki/loki.yml:ro
@@ -107,7 +107,7 @@ services:
 
   tempo:
     <<: *obs-defaults
-    image: grafana/tempo:2.7.2
+    image: grafana/tempo:2.7.2@sha256:4b0277a9b572a4b1fa43b01468e58911ec214dd69d033f2cd476596d14de9fe3
     command: ["-config.file=/etc/tempo/tempo.yml"]
     volumes:
       - ../observability/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
@@ -120,7 +120,7 @@ services:
 
   alloy:
     <<: *obs-defaults
-    image: grafana/alloy:v1.8.0
+    image: grafana/alloy:v1.8.0@sha256:f54686e56a48f108779997ce87c4d9dc37df0e011802fb138b73c7ac31208108
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
@@ -137,7 +137,7 @@ services:
 
   grafana:
     <<: *obs-defaults
-    image: grafana/grafana:11.6.0
+    image: grafana/grafana:11.6.0@sha256:62d2b9d20a19714ebfe48d1bb405086081bc602aa053e28cf6d73c7537640dfb
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
@@ -164,7 +164,7 @@ services:
   # --- Exporters ---
   node-exporter:
     <<: *obs-defaults
-    image: prom/node-exporter:v1.9.1
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
     command: ["--path.rootfs=/host", "--collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|mnt/wsl|mnt/wslg|usr/lib/wsl)($$|/)"]
     pid: host
     volumes: ["/:/host:ro"]   # pas de rslave : la racine WSL2 n'est pas toujours en propagation partagée
@@ -174,7 +174,7 @@ services:
 
   cadvisor:
     <<: *obs-defaults
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: gcr.io/cadvisor/cadvisor:v0.49.1@sha256:3cde6faf0791ebf7b41d6f8ae7145466fed712ea6f252c935294d2608b1af388
     command: ["--docker_only=true", "--housekeeping_interval=15s", "--store_container_labels=false", "--whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project"]
     privileged: true
     devices: ["/dev/kmsg"]
@@ -189,7 +189,7 @@ services:
 
   blackbox:
     <<: *obs-defaults
-    image: prom/blackbox-exporter:v0.26.0
+    image: prom/blackbox-exporter:v0.26.0@sha256:92e05d5fe0df01d3980518dc42f07b778a8997048b57392ebc7f7391ebd7bb06
     command: ["--config.file=/etc/blackbox/blackbox.yml"]
     volumes: ["../observability/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro"]
     # waf (8443) et mailserver (993/587) sont joignables sur le réseau observability
@@ -199,7 +199,7 @@ services:
 
   nginx-exporter:
     <<: *obs-defaults
-    image: nginx/nginx-prometheus-exporter:1.4.0
+    image: nginx/nginx-prometheus-exporter:1.4.0@sha256:a5a1e3ee01c1456c6c690ca05d5bcb1eac65753e66e3e9951317284b34190edd
     command: ["--nginx.scrape-uri=http://waf:8080/metrics/nginx"]   # WAF non-root : 8080 interne
     mem_limit: 32m
     mem_reservation: 16m
@@ -207,7 +207,7 @@ services:
 
   phpfpm-exporter:
     <<: *obs-defaults
-    image: hipages/php-fpm_exporter:2.2.0
+    image: hipages/php-fpm_exporter:2.2.0@sha256:9b5be9d3d9551e5f0155988dd799c55d6a5c08d1ce47218fccd1b030cfdd3447
     environment:
       PHP_FPM_SCRAPE_URI: tcp://roundcube:9000/fpm-status
       PHP_FPM_FIX_PROCESS_COUNT: "true"
@@ -218,7 +218,7 @@ services:
 
   postgres-exporter:
     <<: *obs-defaults
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
     # Rôle pg_monitor créé par deploy/postgres/initdb ; mot de passe lu depuis le secret partagé
     environment:
       DATA_SOURCE_URI: db:5432/roundcube?sslmode=disable

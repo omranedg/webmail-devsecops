@@ -27,7 +27,11 @@ repos:
       - id: check-yaml
         args: ["--allow-multiple-documents"]
       - id: check-json
+      # Les patchs de démonstration (scripts/demo/patches) contiennent des lignes de contexte vides,
+      # faites d'une espace : les « réparer » les rendrait inapplicables
       - id: end-of-file-fixer
+        exclude: '\.patch$'
       - id: trailing-whitespace
+        exclude: '\.patch$'
       - id: check-added-large-files
       - id: detect-private-key

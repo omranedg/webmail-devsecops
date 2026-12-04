@@ -1,7 +1,7 @@
 # Politique de décision de la pipeline (docs/architecture.md §5.3), évaluée par Conftest.
 #
 # Entrée : sortie de scripts/ci/security_report.py normalize
-#   input.context  = {event: push_branch|pull_request|main, date: "AAAA-MM-JJ", missing_reports: [...]}
+#   input.context  = {event: push_branch|pull_request|main|nightly, date: "AAAA-MM-JJ", missing_reports: [...]}
 #   input.findings = [{id, scanner, category, rule, severity, title, location, fix_available, cve, kev}]
 # Données : security/exceptions.yaml (data.exceptions), acceptations de risque datées.
 #
@@ -12,7 +12,8 @@ import rego.v1
 
 high_or_critical := {"critical", "high"}
 
-strict if input.context.event in {"pull_request", "main"}
+# Re-scan nocturne : mêmes règles que main (l'image analysée est celle qui tourne)
+strict if input.context.event in {"pull_request", "main", "nightly"}
 
 # ------------------------------------------------------------------ exceptions
 

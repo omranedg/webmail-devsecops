@@ -1,12 +1,17 @@
-# Pipeline DevSecOps — bloc 2 (docs/architecture.md §5)
+# Pipeline DevSecOps — blocs 2 et 3 (docs/architecture.md §5)
 #
-# Analyses en parallèle → constats normalisés → politique Conftest (security/policy/gate.rego)
-# → job "security-gate" : vert ou rouge, avec rapport dans la PR et le résumé du job.
+# Toute branche et toute PR : analyses en parallèle + environnement éphémère (smoke test, ZAP baseline,
+# k6) → constats normalisés → politique Conftest (security/policy/gate.rego) → job "security-gate" :
+# vert ou rouge, avec un rapport dans la PR et dans le résumé du job.
 #
-# Chaîne d'approvisionnement : chaque outil est une image Docker épinglée par digest (pas d'action
-# tierce), les actions GitHub officielles sont épinglées par SHA. Permissions minimales par job.
-# Ce workflow ne tourne que sur des runners hébergés : le runner auto-hébergé (bloc 3) ne sert
-# jamais pour un pull_request.
+# Push sur main uniquement, après security-gate : signature Cosign sans clé + attestations (SBOM,
+# provenance SLSA) → en parallèle : déploiement vérifié de la prod de test (runner auto-hébergé) et ZAP
+# complet authentifié (gate 3) → rollback de la prod de test si la gate 3 refuse la version.
+#
+# Chaîne d'approvisionnement : chaque outil est une image Docker épinglée par digest, les actions
+# GitHub officielles sont épinglées par SHA. Permissions minimales, déclarées job par job.
+# Le runner auto-hébergé ne sert jamais pour un pull_request : seulement pour un push sur main
+# (variable de dépôt SELF_HOSTED_RUNNER=true une fois le runner enregistré).
 name: devsecops
 
 on:
@@ -22,15 +27,20 @@ permissions:
 
 concurrency:
   group: devsecops-${{ github.ref }}
-  cancel-in-progress: true
+  # Jamais d'annulation sur main : un déploiement interrompu laisserait la prod de test entre deux états
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
+  IMAGE_NAME: ghcr.io/omranedg/webmail-roundcube
   COMPOSER_IMAGE: composer@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365          # 2.11.3
   GITLEAKS_IMAGE: zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f # v8.30.1
   SEMGREP_IMAGE: semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1      # 1.186.0
   TRIVY_IMAGE: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb          # 0.76.2
   HADOLINT_IMAGE: hadolint/hadolint@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27   # 2.15.1
   CONFTEST_IMAGE: openpolicyagent/conftest@sha256:0e77cdf7c1fcde035f3c579e4aaa6664ee2a8be5777eaa9af9f520cdd02280c0 # 0.71.1
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c    # 2.17.1
+  K6_IMAGE: grafana/k6@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276                 # 2.4.0
+  COSIGN_IMAGE: ghcr.io/sigstore/cosign/cosign@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 # v3.1.6
 
 jobs:
   tests:
@@ -134,7 +144,7 @@ jobs:
           category: trivy-fs
 
   iac:
-    name: Dockerfile / IaC (Hadolint, Trivy config)
+    name: Dockerfile / IaC (Hadolint, Trivy config, Conftest)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -153,12 +163,19 @@ jobs:
           trivy() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src "$TRIVY_IMAGE" "$@"; }
           trivy config --quiet --format json --output reports/trivy-config.json .
           trivy convert --format sarif --output reports/trivy-config.sarif reports/trivy-config.json
+      - name: Durcissement des fichiers Compose (Conftest, security/policy/compose)
+        run: |
+          conftest() { docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" "$@"; }
+          conftest verify --policy security/policy/compose
+          conftest test deploy/compose.*.yml --policy security/policy/compose --namespace compose \
+            --output json --no-fail > reports/conftest-compose.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: report-iac
           path: |
             reports/hadolint.json
             reports/trivy-config.json
+            reports/conftest-compose.json
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: reports/hadolint.sarif
@@ -175,16 +192,23 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      packages: write # publication GHCR, uniquement sur main
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Construction de l'image Roundcube
+        id: build
         run: |
-          docker build --pull --tag "webmail/roundcube:${GITHUB_SHA::12}" \
+          tag="webmail/roundcube:${GITHUB_SHA::12}"
+          docker build --pull --tag "$tag" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" app/
-          docker save --output image.tar "webmail/roundcube:${GITHUB_SHA::12}"
+          docker save --output image.tar "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Scan de l'image et SBOM CycloneDX
         run: |
           mkdir -p reports
@@ -200,14 +224,115 @@ jobs:
         with:
           name: sbom
           path: reports/sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-tar # l'environnement éphémère teste exactement l'image scannée
+          path: image.tar
+          retention-days: 1
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: reports/trivy-image.sarif
           category: trivy-image
+      - name: Publication sur GHCR (main, tag immuable sha-…)
+        id: push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+        run: |
+          set -o pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Le tag "main" n'est déplacé qu'après security-gate et la signature (job sign)
+          ref="$IMAGE_NAME:sha-${GITHUB_SHA::12}"
+          docker tag "$TAG" "$ref"
+          docker push "$ref" | tee push.log
+          digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' push.log | tail -n1 | cut -d' ' -f2 || true)
+          if [ -z "$digest" ]; then
+            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+                       | sed -n "s|^$IMAGE_NAME@||p" | head -n1)
+          fi
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Image publiée : \`$IMAGE_NAME@$digest\` — signée et taguée \`main\` seulement si security-gate l'accepte." >> "$GITHUB_STEP_SUMMARY"
+
+  ephemeral:
+    name: Environnement éphémère (smoke, ZAP baseline, k6)
+    needs: [image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ROUNDCUBE_IMAGE: ${{ needs.image.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-tar
+      - name: Démarrage de la pile applicative (image scannée)
+        run: |
+          docker load --quiet --input image.tar
+          scripts/ci/ephemeral-env.sh up
+      - name: Smoke test fonctionnel (alice → bob, note relue échappée)
+        run: scripts/smoke-webmail.sh
+      - name: ZAP baseline (analyse passive)
+        run: |
+          mkdir -p reports/zap && chmod 0777 reports reports/zap
+          set +e
+          docker run --rm --network host --add-host webmail.lab.local:127.0.0.1 \
+            -v "$PWD/reports/zap":/zap/wrk:rw "$ZAP_IMAGE" \
+            zap-baseline.py -t https://webmail.lab.local/ -m 2 -I -J zap.json -x zap.xml -r zap.html
+          rc=$?
+          set -e
+          # 0 : rien, 1 : FAIL, 2 : WARN — la décision revient à security-gate ; au-delà : erreur de ZAP
+          if [ "$rc" -gt 2 ] || [ ! -s reports/zap/zap.json ]; then
+            echo "::error::ZAP baseline en erreur (code $rc)"
+            exit 1
+          fi
+          cp reports/zap/zap.json reports/zap/zap.xml reports/
+      - name: k6 smoke (parcours complet, seuils de latence et d'erreurs)
+        run: |
+          K6_PASSWORD="$(cat deploy/secrets/mail_k6_password.txt)"
+          export K6_PASSWORD
+          docker run --rm --network host --add-host webmail.lab.local:127.0.0.1 \
+            -v "$PWD/tests/load":/scripts:ro -v "$PWD/reports":/reports -e K6_PASSWORD \
+            -e SCENARIO=smoke -e BASE_URL=https://webmail.lab.local -e TESTID="ci-${GITHUB_SHA::12}" \
+            "$K6_IMAGE" run --quiet --no-usage-report --summary-export /reports/k6-smoke.json /scripts/webmail.js
+      - name: Résumé k6
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("reports/k6-smoke.json")
+          if p.is_file():
+              m = json.loads(p.read_text())["metrics"]
+              d, f, c = m.get("http_req_duration", {}), m.get("http_req_failed", {}), m.get("checks", {})
+              print("### k6 smoke : parcours complet, 1 utilisateur virtuel\n")
+              print("| p95 | p99 | max | requêtes en erreur | checks réussis |\n|---|---|---|---|---|")
+              print(f"| {d.get('p(95)', 0):.0f} ms | {d.get('p(99)', 0):.0f} ms | {d.get('max', 0):.0f} ms "
+                    f"| {f.get('value', 0) * 100:.2f} % | {c.get('value', 0) * 100:.1f} % |")
+          PY
+      - name: Journaux de la pile (en cas d'échec)
+        if: failure()
+        run: scripts/ci/ephemeral-env.sh logs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-zap
+          path: |
+            reports/zap.json
+            reports/zap.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ephemeral-reports
+          path: |
+            reports/zap/
+            reports/k6-smoke.json
+          if-no-files-found: ignore
 
   security-gate:
     name: security-gate
-    needs: [tests, secrets, sast, sca, iac, image]
+    needs: [tests, secrets, sast, sca, iac, image, ephemeral]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -236,19 +361,25 @@ jobs:
             --kev reports/kev.json --output reports/findings.json
       - name: Politique Conftest
         run: |
-          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" \
-            verify --policy security/policy
-          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" \
-            test reports/findings.json --policy security/policy --data security/exceptions.yaml \
+          conftest() { docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/project -w /project "$CONFTEST_IMAGE" "$@"; }
+          conftest verify --policy security/policy
+          conftest test reports/findings.json --policy security/policy --data security/exceptions.yaml \
             --namespace gate --output json --no-fail > reports/verdict.json
+          conftest parse security/exceptions.yaml > reports/exceptions.json
       - name: Rapport
         id: report
         run: |
-          set +e
-          python3 scripts/ci/security_report.py report --findings reports/findings.json \
-            --verdict reports/verdict.json --output reports/gate.md
-          echo "blocked=$([ $? -ne 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if python3 scripts/ci/security_report.py report --findings reports/findings.json \
+            --verdict reports/verdict.json --output reports/gate.md; then
+            echo "blocked=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "blocked=true" >> "$GITHUB_OUTPUT"
+          fi
           cat reports/gate.md >> "$GITHUB_STEP_SUMMARY"
+          # Métriques appsec_* (poussées dans la Pushgateway par le runner auto-hébergé, sur main)
+          python3 scripts/ci/security_report.py metrics --findings reports/findings.json \
+            --verdict reports/verdict.json --exceptions reports/exceptions.json --stage gate1 \
+            --output reports/metrics-gate1.prom
       - name: Commentaire sur la PR
         if: github.event_name == 'pull_request'
         continue-on-error: true # PR depuis un fork : jeton en lecture seule
@@ -283,3 +414,147 @@ jobs:
             exit 1
           fi
           echo "Politique de sécurité respectée."
+
+  # ------------------------------------------------------------------ push sur main uniquement
+
+  sign:
+    name: Signature Cosign et attestations (SBOM, provenance)
+    needs: [image, security-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write     # signature et attestations stockées à côté de l'image, tag main
+      id-token: write     # OIDC GitHub → certificat Fulcio éphémère : aucune clé à garder
+      attestations: write # provenance SLSA enregistrée par GitHub
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      SIGNER: ${{ github.server_url }}/${{ github.workflow_ref }}
+      ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: reports
+      - name: Signature et attestation SBOM (Cosign sans clé)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign() { docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e DOCKER_CONFIG=/docker \
+            -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            -v "$HOME/.docker":/docker:ro -v "$PWD":/work -w /work "$COSIGN_IMAGE" "$@"; }
+          cosign sign --yes "$IMAGE_NAME@$DIGEST"
+          cosign attest --yes --type cyclonedx --predicate reports/sbom.cdx.json "$IMAGE_NAME@$DIGEST"
+          # Contrôle immédiat, avec les mêmes vérifications que le déploiement (scripts/deploy/lib.sh)
+          cosign verify --certificate-identity "$SIGNER" --certificate-oidc-issuer "$ISSUER" "$IMAGE_NAME@$DIGEST" > /dev/null
+          cosign verify-attestation --type cyclonedx --certificate-identity "$SIGNER" \
+            --certificate-oidc-issuer "$ISSUER" "$IMAGE_NAME@$DIGEST" > /dev/null
+      - name: Provenance SLSA
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ needs.image.outputs.digest }}
+          push-to-registry: true
+      - name: Tag main → dernière image signée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Copie conforme du manifeste : "main" désigne exactement le digest signé
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE_NAME:main" "$IMAGE_NAME@$DIGEST"
+          gh attestation verify "oci://$IMAGE_NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" > /dev/null
+          {
+            echo "### Image signée et attestée"
+            echo "\`$IMAGE_NAME@$DIGEST\` (tags \`sha-${GITHUB_SHA::12}\` et \`main\`)"
+            echo
+            echo "- signature Cosign sans clé, identité \`$SIGNER\`"
+            echo "- attestation SBOM CycloneDX (Cosign) et provenance SLSA (GitHub)"
+            echo
+            echo '```'
+            echo "cosign verify --certificate-identity $SIGNER --certificate-oidc-issuer $ISSUER $IMAGE_NAME@$DIGEST"
+            echo "gh attestation verify oci://$IMAGE_NAME@$DIGEST --repo $GITHUB_REPOSITORY"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  dast-full:
+    name: DAST complet
+    needs: [image, sign]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/dast-full.yml
+    permissions:
+      contents: read
+      packages: read
+    with:
+      image: ghcr.io/omranedg/webmail-roundcube@${{ needs.image.outputs.digest }}
+
+  deploy:
+    name: Déploiement en prod de test (vérifié, rollback automatique)
+    needs: [image, sign]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SELF_HOSTED_RUNNER == 'true'
+    runs-on: [self-hosted, linux, webmail-vm]
+    environment:
+      name: prod-test
+      url: https://webmail.lab.local
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # pull de l'image et de sa signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cosign verify → bascule → smoke test + k6 → rollback si échec
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ env.IMAGE_NAME }}@${{ needs.image.outputs.digest }}
+          SIGNER: ${{ github.server_url }}/${{ github.workflow_ref }}
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/srv/webmail' }}
+        run: |
+          # Identifiants GHCR limités à ce job (RUNNER_TEMP est vidé à la fin du job)
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          scripts/deploy/deploy.sh "$IMAGE_REF" "$GITHUB_SHA"
+
+  rollback-dast:
+    name: Rollback (gate 3 refusée)
+    needs: [deploy, dast-full]
+    if: always() && needs.deploy.result == 'success' && needs.dast-full.outputs.blocked == 'true'
+    runs-on: [self-hosted, linux, webmail-vm]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Retour à la version précédente
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/srv/webmail' }}
+        run: |
+          scripts/deploy/rollback.sh "gate 3 : constats DAST bloquants sur ${GITHUB_SHA::12}"
+
+  publish-results:
+    name: Publication des résultats (Pushgateway, DefectDojo)
+    needs: [security-gate, deploy, dast-full]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SELF_HOSTED_RUNNER == 'true'
+    runs-on: [self-hosted, linux, webmail-vm]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: security-reports
+          path: reports
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # absent si le DAST complet n'a pas tourné
+        with:
+          name: dast-full-reports
+          path: reports
+      - name: Métriques appsec_* et import DefectDojo
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/srv/webmail' }}
+        run: scripts/deploy/publish-results.sh reports

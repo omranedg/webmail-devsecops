@@ -9,6 +9,10 @@
   "refresh": "1m",
   "time": { "from": "now-24h", "to": "now" },
   "templating": { "list": [] },
+  "annotations": { "list": [
+    {"name": "Déploiements", "enable": true, "iconColor": "purple", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": true, "limit": 100}},
+    {"name": "Rollbacks", "enable": true, "iconColor": "red", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["rollback"], "matchAny": true, "limit": 100}}
+  ] },
   "panels": [
     { "id": 1, "type": "stat", "title": "Disponibilité 7 j (SLO 99,5 %)", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },

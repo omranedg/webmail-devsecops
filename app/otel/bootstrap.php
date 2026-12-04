@@ -116,5 +116,12 @@ declare(strict_types=1);
 
         $scope->detach();
         $span->end();
+
+        // Réponse rendue au navigateur AVANT l'export des spans (vidage du SDK, juste après) : un
+        // collecteur lent ou arrêté coûtait jusqu'à OTEL_EXPORTER_OTLP_TIMEOUT (500 ms) à chaque page.
+        // Sans risque pour la session : rcube::shutdown l'a déjà écrite (il s'exécute avant ce crochet).
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
     };
 })();
