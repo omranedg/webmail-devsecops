@@ -13,11 +13,17 @@ updates:
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "deps(docker)" }
 
-  # Digests des images des fichiers Compose (application, observabilité, DefectDojo)
+  # Digests des images des fichiers Compose (application, observabilité, DefectDojo).
+  # Versions majeures exclues : elles imposent une migration (PostgreSQL 17 → 19 réclame une
+  # conversion du volume, docker-mailserver, Grafana 11 → 13 et Tempo 2 → 3 changent leurs
+  # formats de configuration). Une montée de version majeure se prépare à la main, avec ses tests.
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule: { interval: weekly, day: monday }
     commit-message: { prefix: "deps(compose)" }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       compose:
         patterns: ["*"]
