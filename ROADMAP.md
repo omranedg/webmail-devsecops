@@ -126,7 +126,7 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 ### Bloc 8 — Documentation & soutenance
 - [x] Modèle de menaces STRIDE (`docs/modele-menaces.md`), `SECURITY.md` (vérification des signatures), badges du README
 - [x] Rapport : architecture, choix, configurations, résultats (Word + PDF, 29 pages)
-- [x] Support de présentation (18 diapositives, notes de l'orateur, plan de démonstration) et vidéo de démonstration (2 min 10)
+- [x] Support de présentation (18 diapositives, notes de l'orateur, plan de démonstration) et vidéo de démonstration (2 min 20)
 - [ ] Répétition de la démonstration en direct (`docs/demonstrations.md`, S7 : garder les 60 tentatives par défaut, en dessous l'alerte ne se déclenche pas)
 
 ---
