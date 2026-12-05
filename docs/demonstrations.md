@@ -21,7 +21,7 @@ Grafana, Alertmanager et DefectDojo sont joints depuis Windows par le tunnel SSH
 | S6 | `s6-xss.sh` | Charge utile XSS envoyée au webmail, puis échappement retiré du code | **WAF** : HTTP 403 ; **Semgrep** (analyse de flux) : merge bloqué | Grafana Sécurité (WAF, règles CRS 941xxx), PR |
 | S7 | `s7-force-brute.sh` | 40 connexions avec de faux mots de passe sur 5 comptes | Alerte **ForceBruteSuspectee** → Discord #sécurité | Discord, Grafana Sécurité (échecs, IP sources) |
 | S8 | `s8-regression-latence.sh` | +1 s par requête dans le plugin | CI verte (seuil large), mais **p95 > 800 ms** après déploiement → **rollback automatique** + annotation | Actions (job Déploiement), Grafana Performances (annotations), DORA |
-| S9 | `s9-panne.sh` | `docker kill` de Roundcube | **WebmailIndisponible** → Discord #critique, puis **résolue** au redémarrage | Discord, Grafana Vue d'ensemble et SLO |
+| S9 | `s9-panne.sh` | Arrêt immédiat de Roundcube (`docker stop -t 0`) | **WebmailIndisponible** → Discord #critique, puis **résolue** au redémarrage | Discord, Grafana Vue d'ensemble et SLO |
 | S10 | `s10-shell-conteneur.sh` | Shell avec terminal ouvert dans le conteneur Roundcube | **Falco** le voit → alerte **ShellDansConteneur** → Discord #sécurité | Terminal (sortie Falco), Discord |
 
 ## Préparation (une fois)
