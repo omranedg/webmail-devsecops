@@ -110,8 +110,17 @@ annotate() { # texte tag...
     fi
     user=$(sed -n 's/^GF_ADMIN_USER=//p' "$DEPLOY_DIR/observability/.env" 2> /dev/null | tail -n1)
     body=$(python3 -c 'import json, sys; print(json.dumps({"text": sys.argv[1], "tags": sys.argv[2:]}))' "$@")
+    # Grafana vient d'être recréé par le déploiement : il peut mettre une minute à répondre. On réessaie,
+    # et on journalise le code HTTP plutôt que de conclure trop vite à une panne.
     # Identifiants lus sur l'entrée standard (-K -) : ils n'apparaissent pas dans la liste des processus
-    curl -fsS --max-time 10 -K - -H 'Content-Type: application/json' -d "$body" "$GRAFANA/api/annotations" \
-        <<< "user = \"${user:-admin}:$(cat "$pw_file")\"" > /dev/null ||
-        log "Grafana injoignable : pas d'annotation"
+    local try code
+    for try in 1 2 3 4 5 6; do
+        code=$(curl -sS --max-time 10 -K - -H 'Content-Type: application/json' -d "$body" \
+            -o /dev/null -w '%{http_code}' "$GRAFANA/api/annotations" 2>&1 \
+            <<< "user = \"${user:-admin}:$(cat "$pw_file")\"") || true
+        [ "$code" = 200 ] && return 0
+        log "annotation Grafana : réponse « ${code:-aucune} » (essai $try/6)"
+        sleep 10
+    done
+    log "Grafana n'a pas accepté l'annotation : tableau de bord sans repère de déploiement"
 }

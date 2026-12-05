@@ -4,7 +4,14 @@
 // Options vérifiées dans config/defaults.inc.php de Roundcube 1.7.5.
 
 $config['product_name'] = 'Webmail Lab';
+$config['language'] = 'fr_FR'; // langue par défaut (chaque utilisateur peut la changer dans ses préférences)
 $config['display_product_info'] = 0;
+
+// Identité visuelle : plugin lab_theme (palette, page de connexion) et logos
+$config['skin_logo'] = [
+    'elastic:login' => 'plugins/lab_theme/assets/logo-login.svg',
+    'elastic:*'     => 'plugins/lab_theme/assets/logo.svg',
+];
 
 // Journaux sur la sortie standard, collectés par Alloy (contrat d'interfaces)
 $config['log_driver'] = 'stdout';
