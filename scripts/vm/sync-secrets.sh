@@ -44,9 +44,10 @@ chown -R ghrunner:ghrunner "$DEPLOY_DIR"
 chmod 0700 "$DEPLOY_DIR/deploy/secrets" "$DEPLOY_DIR/observability/secrets"
 echo "synchronisation terminée ($repaired répertoire(s) réparé(s))"
 
-# Les conteneurs qui montaient un répertoire à la place du fichier relisent le bon fichier au redémarrage
+# Un conteneur créé quand ce chemin était un répertoire garde ce type de montage : redémarré, il
+# échoue (« not a directory », code 127). Il faut le RECRÉER, depuis la copie de déploiement et par
+# l'utilisateur du runner, pour que Compose monte les vrais fichiers.
 if [ "$repaired" -gt 0 ]; then
-    for c in webmail-alertmanager-1 webmail-grafana-1; do
-        docker inspect "$c" > /dev/null 2>&1 && docker restart "$c" > /dev/null && echo "     redémarré : $c"
-    done
+    runuser -u ghrunner -- "$DEPLOY_DIR/scripts/compose.sh" up -d --no-deps --force-recreate alertmanager grafana
+    echo "     recréés : alertmanager, grafana"
 fi
