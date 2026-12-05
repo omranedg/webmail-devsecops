@@ -42,7 +42,7 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 - [x] Docker Engine 29.10 + Compose v5.8 dans Ubuntu (dépôt apt officiel), `.wslconfig` : `memory=8GB`, `processors=6`, `swap=2GB` — `hello-world` OK
 - [x] Dépôt GitHub public + protection de `main` (PR obligatoire, historique linéaire, ni force-push ni suppression ; checks requis ajoutés au bloc 2). Secret scanning + push protection + alertes Dependabot activés
 - [x] VM `webmail` (copie d'une VM Ubuntu 26.04 existante + disque de données de 40 Go) : Docker depuis l'archive Ubuntu, données sur `/srv/docker-data`, `ufw` (SSH depuis le poste uniquement). Stack déplacée de WSL sans rien retélécharger (images par `docker save`/`load`, dépôt par `git bundle`, secrets par `scp`)
-- [ ] Runner auto-hébergé (dans la VM `webmail`, utilisateur non administrateur)
+- [x] Runner auto-hébergé `webmail-vm` (dans la VM, utilisateur `ghrunner` non administrateur, en ligne sur GitHub) : `scripts/vm/install-runner.sh` puis `register-runner.sh`
 
 **Terminé quand :** la stack tourne dans la VM `webmail` et un workflow de test tourne sur les deux types de runner.
 
@@ -71,11 +71,11 @@ Ordre de construction : on monte d'abord l'application (il faut quelque chose à
 
 **Terminé quand :** une PR contenant une SQLi volontaire est bloquée avec un rapport lisible (scénario S1).
 
-### Bloc 3 — CD & DAST ⏳ vert sur `main`, déploiement en attente du runner
+### Bloc 3 — CD & DAST ✅ vert sur `main`, déployé sur la VM
 - [x] Push GHCR (`sha-<commit>`) + signature Cosign *keyless* + SBOM attesté + provenance SLSA, tag `main` posé après la décision : réussi au premier passage sur `main` (commit `bb77957`)
 - [x] Environnement éphémère sur chaque PR et sur `main` : smoke test, ZAP baseline, k6 smoke, résultats dans `security-gate`
 - [x] Politique Compose (Conftest, CMP-001 à CMP-009, 12 tests) dans le job IaC ; images de l'observabilité épinglées par digest
-- [ ] Déploiement sur la prod de test (runner auto-hébergé) avec `cosign verify` : `scripts/deploy/deploy.sh` écrit, runner à installer (`scripts/vm/install-runner.sh`)
+- [x] Déploiement sur la prod de test (runner auto-hébergé) avec `cosign verify` : deux déploiements réels réussis (142 s puis 91 s, 0 rollback, WAF imposé en blocage). Le retour arrière sur échec de SLO est vérifié en répétition locale (S8 : p95 1,23 s > 0,8 s, image précédente rétablie), pas encore sur la VM
 - [x] ZAP complet authentifié (Automation Framework, `dast-full.yml` réutilisable) sur un environnement éphémère avec le digest signé → gate 3 → rollback si bloquant. Premier résultat sur `main` : gate verte, aucun constat haut ; 2 moyens (en-tête CSP absent, anti-clickjacking sur une page statique), 1 bas, 6 informatifs ; connexion ZAP confirmée (« Authentication Request Identified »)
 - [x] Smoke tests + k6 contre le SLO (p95 < 800 ms) après déploiement, rollback automatique, annotations Grafana, métriques DORA
 - [x] Workflows annexes : re-scan nocturne de l'image déployée (+ KEV, ticket si bloquant), `load-test.yml`, OpenSSF Scorecard
@@ -97,7 +97,7 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 
 ### Bloc 5 — Visualisation & alerting ⏳ Discord à brancher
 - [x] 8 tableaux de bord provisionnés en code (à relire visuellement)
-- [x] Règles d'alerte Prometheus (41, toutes saines) et Loki (4) + routage Alertmanager
+- [x] Règles Prometheus (41, toutes saines : 21 alertes + 20 règles d'enregistrement) et 6 alertes Loki + routage Alertmanager
   - S9 rejoué : Roundcube arrêté → `WebmailIndisponible` en attente puis déclenchée (~2 min 30) → e-mail à `admin@lab.local` → résolution au redémarrage
   - correction : secrets d'Alertmanager montés fichier par fichier (dossier en 0700 illisible pour `nobody`)
 - [ ] Notifications Discord : `scripts/set-discord-webhooks.sh` (saisie masquée des 3 URL, rechargement, alerte de test par canal) — à lancer sur la VM
@@ -146,3 +146,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-12-04 | Portée `workflow` ajoutée au jeton `gh`. Bloc 2 poussé, PR #2 ouverte vers `main` : 7 jobs verts au push et sur la PR, commentaire `security-gate` publié (3 constats `low` dans le Dockerfile), SARIF des 6 analyses dans l'onglet Security (anomalie GitHub « Unknown Error » sur `trivy-config` de la PR). VM synchronisée depuis GitHub par `git pull`. `security-gate` rendu obligatoire sur `main` (autres règles de protection inchangées). |
 | 2026-12-04 | PR #2 fusionnée, démo S1 vérifiée (merge bloqué). Bloc 3 écrit et vert en CI (PR #6) : environnement éphémère, signature, SBOM, SLSA, ZAP complet, déploiement et rollback scriptés. Trouvaille : sans collecteur, chaque page attendait le délai d'export OTLP ; réponse envoyée avant l'export (`fastcgi_finish_request`) : page de connexion 500 → 28 ms, p95 k6 711 → 90 ms. Blocs 5, 6, 7 : DefectDojo, Falco, WAF en blocage, DORA, scripts S1 → S10. La VM a planté (erreur graphique VMware) : tests faits dans WSL. |
 | 2026-12-04 | PR #6 fusionnée. Premier passage sur `main` : signature Cosign, attestations SBOM et SLSA, ZAP complet authentifié (gate 3 verte) ; déploiement ignoré faute de runner. Vérifiés dans WSL : S6 (403 du WAF), S7 (`ForceBruteSuspectee` en 20 s avec 6 workers en parallèle), S10 (Falco, bon conteneur nommé après correction du label), DefectDojo. |
+| 2026-12-05 | Runner `webmail-vm` enregistré et en ligne. Premiers déploiements réels sur la VM (signature vérifiée, smoke test, k6 contre le SLO). Habillage du webmail (plugin `lab_theme`, français par défaut). Découvertes : cAdvisor 0.49.1 ne voit aucun conteneur avec Docker 29 (API 1.41 refusée) → 0.61.1 ; pénalité d'authentification de Dovecot partagée par tous les utilisateurs (limite documentée) ; WAF resté en détection seule sur la VM → imposé par `deploy.sh`. Scénarios S4, S5 (PR bloquées) et S8 (répétition locale) rejoués. |
