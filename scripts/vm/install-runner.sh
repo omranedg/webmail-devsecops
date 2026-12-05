@@ -62,10 +62,8 @@ Installation terminée. Il reste trois commandes à lancer soi-même :
   1. Jeton d'enregistrement (sur le poste, dans WSL ; valable 1 h, à usage unique) :
        gh api -X POST repos/$REPO/actions/runners/registration-token --jq .token
 
-  2. Enregistrement puis service (dans la VM, en collant le jeton à la place de JETON) :
-       sudo -u ghrunner $RUNNER_DIR/config.sh --unattended --replace \\
-            --url https://github.com/$REPO --name webmail-vm --labels webmail-vm --token JETON
-       cd $RUNNER_DIR && sudo ./svc.sh install ghrunner && sudo ./svc.sh start
+  2. Enregistrement puis service (dans la VM ; le jeton est demandé, sans écho) :
+       bash ~/webmail-devsecops/scripts/vm/register-runner.sh
 
   3. Activation des jobs de déploiement (sur le poste) :
        gh variable set SELF_HOSTED_RUNNER --body true -R $REPO
