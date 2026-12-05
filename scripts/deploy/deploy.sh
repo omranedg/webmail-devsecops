@@ -35,6 +35,9 @@ printf '%s %s %s\n' "$(git -C "$DEPLOY_DIR" rev-parse HEAD)" "$(env_get ROUNDCUB
 git -C "$DEPLOY_DIR" checkout --quiet --detach "$commit"
 env_set ROUNDCUBE_IMAGE "$image"
 env_set APP_VERSION "$version"
+# La prod de test bloque les attaques (WAF en blocage) : c'est la politique de déploiement, pas un
+# réglage manuel de deploy/.env. Valeur de repli pour une démonstration : MODSEC_RULE_ENGINE=DetectionOnly.
+env_set MODSEC_RULE_ENGINE "${MODSEC_RULE_ENGINE:-On}"
 dc up -d --no-build --quiet-pull
 
 log "3/4  contrôle : page de connexion, smoke test, k6 (SLO de latence : p95 < ${SLO_P95_MS:-800} ms)"

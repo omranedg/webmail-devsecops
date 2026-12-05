@@ -1,0 +1,293 @@
+/* Identité visuelle de Webmail Lab, chargée après la skin Elastic et palette.css.
+   Palette : bleu nuit #0b1020 / #1e1b4b, indigo #4f46e5 / #6366f1, vert de confirmation #10b981. */
+
+:root {
+  --lab-ink: #0f172a;
+  --lab-muted: #64748b;
+  --lab-line: #e2e8f0;
+  --lab-accent: #5b5fef;
+  --lab-accent-strong: #4338ca;
+  --lab-ring: rgba(99, 102, 241, 0.28);
+  --lab-radius: 12px;
+}
+
+::selection { background: rgba(99, 102, 241, 0.28); }
+
+/* ---------- Page de connexion ---------- */
+
+body.task-login {
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 620px at 12% -8%, rgba(99, 102, 241, 0.55), transparent 62%),
+    radial-gradient(900px 520px at 105% 108%, rgba(14, 165, 233, 0.38), transparent 58%),
+    linear-gradient(160deg, #0b1020 0%, #1e1b4b 58%, #2a2670 100%);
+  background-attachment: fixed;
+}
+
+body.task-login #layout,
+body.task-login #layout-content {
+  background: transparent;
+}
+
+body.task-login #logo {
+  top: 8vh;
+  width: min(340px, 86vw);
+  max-height: none;
+  opacity: 1;
+}
+
+body.task-login #login-form {
+  top: 10vh;
+  max-width: 392px;
+  padding: 30px 30px 20px;
+  background: #fff;
+  border-radius: 22px;
+  box-shadow: 0 34px 80px rgba(2, 6, 23, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+body.task-login #login-form table td.title {
+  padding-bottom: 6px;
+}
+
+body.task-login #login-form label {
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.task-login #login-form .form-control {
+  height: auto;
+  padding: 0.7em 0.9em;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: var(--lab-ink);
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+
+body.task-login #login-form .form-control:focus {
+  border-color: var(--lab-accent);
+  background: #fff;
+  box-shadow: none;
+  outline: none;
+}
+
+/* L'anneau de focus entoure toute la ligne (pastille d'icône comprise) */
+body.task-login #login-form .input-group:focus-within {
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px var(--lab-ring);
+}
+
+/* Pastille d'icône (utilisateur, cadenas) fondue avec le champ */
+body.task-login #login-form .input-group > .form-control:not(:first-child) {
+  border-radius: 0 12px 12px 0;
+}
+
+body.task-login #login-form .input-group-text,
+body.task-login #login-form .input-group-prepend .input-group-text {
+  border: 1px solid #cbd5e1;
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  background: #eef0ff;
+  color: var(--lab-accent);
+}
+
+html.dark-mode body.task-login #login-form .input-group-text {
+  border-color: #334155;
+  background: #1a1f3d;
+  color: #a5b4fc;
+}
+
+body.task-login #login-form table td.input {
+  padding-bottom: 14px;
+}
+
+body.task-login #login-form .formbuttons {
+  margin-top: 6px;
+}
+
+body.task-login #rcmloginsubmit {
+  width: 100%;
+  padding: 0.85em 1em;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #6d71f5 0%, #4338ca 100%);
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.38);
+  color: #fff;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+
+body.task-login #rcmloginsubmit:hover {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px rgba(79, 70, 229, 0.46);
+}
+
+body.task-login #rcmloginsubmit:active { transform: translateY(0); }
+
+body.task-login #login-footer::before {
+  content: "Connexion chiffrée · activité supervisée";
+  display: block;
+  margin-top: 16px;
+  color: var(--lab-muted);
+  font-size: 0.74rem;
+  text-align: center;
+}
+
+body.task-login #messagestack {
+  z-index: 10;
+}
+
+html.dark-mode body.task-login #login-form {
+  background: #111827;
+  box-shadow: 0 34px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+html.dark-mode body.task-login #login-form label { color: #94a3b8; }
+
+html.dark-mode body.task-login #login-form .form-control {
+  border-color: #334155;
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+html.dark-mode body.task-login #login-form .form-control:focus { background: #0f172a; }
+
+/* ---------- Application : contrôles et surfaces ---------- */
+
+.form-control,
+.custom-select,
+.btn,
+.button,
+.ui-dialog-buttonset button {
+  border-radius: 9px;
+}
+
+.btn,
+.button,
+.toolbar a.button {
+  transition: background-color 0.12s, box-shadow 0.12s, color 0.12s;
+}
+
+.btn-primary,
+.button.mainaction,
+.btn.mainaction {
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+}
+
+.popover,
+.ui-dialog,
+.popupmenu,
+.menu {
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.05);
+}
+
+.form-control:focus,
+.custom-select:focus,
+textarea:focus {
+  border-color: var(--lab-accent);
+  box-shadow: 0 0 0 3px var(--lab-ring);
+}
+
+/* Menu de gauche : dégradé nuit, entrée active soulignée par un liseré */
+#layout-menu {
+  background: linear-gradient(180deg, #1e1b4b 0%, #121631 100%);
+}
+
+#layout-menu #taskmenu a.selected,
+#layout-menu #taskmenu a:hover {
+  border-radius: 10px;
+}
+
+/* Barres de défilement fines */
+* { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.45) transparent; }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { border-radius: 9px; background: rgba(100, 116, 139, 0.42); }
+::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.68); }
+
+/* Messages d'état (enregistré, erreur) en pastilles */
+#messagestack > div {
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.28);
+}
+
+/* ---------- Bloc de notes (plugin mail_notes) ---------- */
+
+.mail-notes {
+  margin: 1.1em 0 1.4em;
+  padding: 14px 16px 12px;
+  border: 1px solid #dfe3ff;
+  border-left: 4px solid var(--lab-accent);
+  border-radius: var(--lab-radius);
+  background: linear-gradient(180deg, #fafbff 0%, #f1f3ff 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.mail-notes label {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  margin-bottom: 0.55em;
+  color: var(--lab-accent-strong);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.mail-notes label::before {
+  content: "";
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #8b9bff, #4f46e5);
+  box-shadow: inset 0 0 0 0.2em rgba(255, 255, 255, 0.35);
+}
+
+.mail-notes textarea {
+  min-height: 4.6em;
+  padding: 0.65em 0.85em;
+  border: 1px solid #c7ccff;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--lab-ink);
+  line-height: 1.45;
+}
+
+.mail-notes-actions {
+  margin-top: 0.6em;
+}
+
+.mail-notes-actions .button {
+  padding: 0.45em 1.1em;
+  background: var(--lab-accent);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+.mail-notes-actions .button:hover { filter: brightness(1.08); }
+
+html.dark-mode .mail-notes {
+  border-color: #312e81;
+  border-left-color: #818cf8;
+  background: linear-gradient(180deg, #1b1f3a 0%, #151932 100%);
+}
+
+html.dark-mode .mail-notes label { color: #a5b4fc; }
+
+html.dark-mode .mail-notes textarea {
+  border-color: #3b3f73;
+  background: #0f1226;
+  color: #e2e8f0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

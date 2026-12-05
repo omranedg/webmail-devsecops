@@ -7,7 +7,7 @@ set -eu
 SRC=/usr/src/roundcubemail/plugins
 DST=/var/www/html/plugins
 
-for plugin in mail_notes observability; do
+for plugin in mail_notes observability lab_theme; do
     rm -rf "$DST/$plugin.new"
     cp -R "$SRC/$plugin" "$DST/$plugin.new"
     rm -rf "$DST/$plugin"

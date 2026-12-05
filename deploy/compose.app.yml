@@ -72,7 +72,7 @@ services:
       ROUNDCUBEMAIL_SMTP_SERVER: tls://mailserver
       ROUNDCUBEMAIL_SMTP_PORT: "587"
       ROUNDCUBEMAIL_USERNAME_DOMAIN: lab.local
-      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,mail_notes,observability
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload,mail_notes,observability,lab_theme
       ROUNDCUBEMAIL_SKIN: elastic
       # Traces OpenTelemetry (app/otel/bootstrap.php + plugin observability) et RUM Faro
       APP_VERSION: ${APP_VERSION:-local}

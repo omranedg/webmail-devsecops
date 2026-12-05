@@ -47,6 +47,8 @@ COPY otel/src/ /opt/otel/src/
 # Les fichiers restent propriété de root : l'utilisateur d'exécution (82) ne peut pas les modifier.
 COPY plugins/mail_notes/ /usr/src/roundcubemail/plugins/mail_notes/
 COPY plugins/observability/ /usr/src/roundcubemail/plugins/observability/
+COPY plugins/lab_theme/lab_theme.php /usr/src/roundcubemail/plugins/lab_theme/lab_theme.php
+COPY plugins/lab_theme/assets/ /usr/src/roundcubemail/plugins/lab_theme/assets/
 COPY php/zz-lab.ini php/zz-otel.ini /usr/local/etc/php/conf.d/
 COPY php-fpm/zz-lab.conf /usr/local/etc/php-fpm.d/zz-lab.conf
 # Exécuté par l'entrypoint officiel après la configuration (phase "post")
