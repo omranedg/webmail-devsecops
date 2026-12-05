@@ -1,0 +1,3 @@
+<?php
+// Synchronisation des notes avec le service de sauvegarde
+$config['mail_notes_backup_token'] = 'ghp_hgpfXFPBi4nFWgSfXbJ5nBlYgjcJYL1GuAFp';
