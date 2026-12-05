@@ -6,8 +6,8 @@
 ## État actuel
 
 - **Dernière mise à jour :** 2026-12-04
-- **Bloc en cours :** blocs 3, 5, 6 et 7 fusionnés (PR #6) ; premier passage sur `main` réussi (image signée, SBOM et provenance attestés, ZAP complet authentifié, gate 3 verte). Restent à faire **sur la VM** : runner auto-hébergé, webhooks Discord, captures ; puis le bloc 8 (rapport, présentation)
-- **Ensuite :** installer le runner (`sudo scripts/vm/install-runner.sh`), premier déploiement automatique. Dépôt public : https://github.com/omranedg/webmail-devsecops
+- **Bloc en cours :** tout est écrit, déployé et vérifié ; **livrables produits** (rapport, présentation, vidéo : dossier Livrables du Bureau). Restent à faire par l'auteur : créer les 3 webhooks Discord (`scripts/set-discord-webhooks.sh`), répéter la démonstration en direct, relire le rapport
+- **Ensuite :** soutenance. Dépôt public : https://github.com/omranedg/webmail-devsecops. La Dependabot PR n°14 (mises à jour mineures de la supervision) est laissée ouverte exprès jusqu'après la soutenance
 - **Copies du dépôt :** édition dans WSL (`~/webmail-devsecops`, `gh` connecté) → GitHub (référence, CI) → exécution dans la VM VMware `webmail` (`~/webmail-devsecops`, mise à jour par `git pull`, aucun identifiant GitHub dans la VM). Les secrets et certificats, hors git, existent dans WSL et dans la VM.
 - **La stack tourne dans la VM `webmail`** (plus dans WSL depuis le 2026-12-03) : les 18 services démarrent, les 16 cibles Prometheus sont `UP`, `scripts/smoke-webmail.sh` passe de bout en bout, PHPUnit 22/22, traces dans Tempo reliées aux logs Loki, RUM Faro dans Loki. Windows y accède par un tunnel SSH (lanceurs du dossier projet sur le Bureau).
 
@@ -100,7 +100,7 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 - [x] Règles Prometheus (41, toutes saines : 21 alertes + 20 règles d'enregistrement) et 6 alertes Loki + routage Alertmanager
   - S9 rejoué : Roundcube arrêté → `WebmailIndisponible` en attente puis déclenchée (~2 min 30) → e-mail à `admin@lab.local` → résolution au redémarrage
   - correction : secrets d'Alertmanager montés fichier par fichier (dossier en 0700 illisible pour `nobody`)
-- [ ] Notifications Discord : `scripts/set-discord-webhooks.sh` (saisie masquée des 3 URL, rechargement, alerte de test par canal) — à lancer sur la VM
+- [ ] Notifications Discord : `scripts/set-discord-webhooks.sh` (saisie masquée des 3 URL, rechargement, alerte de test par canal) — URL à créer par l'auteur. L'e-mail à `admin@lab.local` est vérifié de bout en bout (alerte de test reçue après réparation des secrets du runner)
 - [x] SLO + burn rate, règles d'anomalie (score z) — `SLOBurnRateRapide` s'est déclenchée après la panne S9, comme prévu
 - [x] Annotations de déploiement, de rollback et de tir k6 sur 6 tableaux de bord ; tableau de bord **DORA** (`Livraison/09-dora.json`)
 
@@ -119,14 +119,15 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 - [x] Scénarios k6 : smoke, charge, stress, pic, endurance, parcours utilisateur (métriques dans Prometheus, seuil `P95_MAX`)
 - [x] Workflow `load-test.yml`
 - [x] Scripts de démonstration S1 → S10 (`scripts/demo/`, guide `docs/demonstrations.md`)
-- [ ] Captures de chaque scénario sur la VM
+- [x] Captures : webmail (clair, sombre, mobile), 9 tableaux Grafana, Alertmanager, DefectDojo, pages GitHub (S1, exécution de main) ; elles viennent de la pile de développement (WSL) et de GitHub
 
 **Terminé quand :** le scénario S3 complet est rejouable en une commande.
 
 ### Bloc 8 — Documentation & soutenance
 - [x] Modèle de menaces STRIDE (`docs/modele-menaces.md`), `SECURITY.md` (vérification des signatures), badges du README
-- [ ] Rapport : architecture, choix, configurations, résultats
-- [ ] Support de présentation + répétition de la démonstration
+- [x] Rapport : architecture, choix, configurations, résultats (Word + PDF, 29 pages)
+- [x] Support de présentation (18 diapositives, notes de l'orateur, plan de démonstration) et vidéo de démonstration (2 min 10)
+- [ ] Répétition de la démonstration en direct (`docs/demonstrations.md`, S7 : garder les 60 tentatives par défaut, en dessous l'alerte ne se déclenche pas)
 
 ---
 
@@ -147,3 +148,4 @@ Voir `observability/README.md` pour la liste des points à vérifier au premier 
 | 2026-12-04 | PR #2 fusionnée, démo S1 vérifiée (merge bloqué). Bloc 3 écrit et vert en CI (PR #6) : environnement éphémère, signature, SBOM, SLSA, ZAP complet, déploiement et rollback scriptés. Trouvaille : sans collecteur, chaque page attendait le délai d'export OTLP ; réponse envoyée avant l'export (`fastcgi_finish_request`) : page de connexion 500 → 28 ms, p95 k6 711 → 90 ms. Blocs 5, 6, 7 : DefectDojo, Falco, WAF en blocage, DORA, scripts S1 → S10. La VM a planté (erreur graphique VMware) : tests faits dans WSL. |
 | 2026-12-04 | PR #6 fusionnée. Premier passage sur `main` : signature Cosign, attestations SBOM et SLSA, ZAP complet authentifié (gate 3 verte) ; déploiement ignoré faute de runner. Vérifiés dans WSL : S6 (403 du WAF), S7 (`ForceBruteSuspectee` en 20 s avec 6 workers en parallèle), S10 (Falco, bon conteneur nommé après correction du label), DefectDojo. |
 | 2026-12-05 | Runner `webmail-vm` enregistré et en ligne. Premiers déploiements réels sur la VM (signature vérifiée, smoke test, k6 contre le SLO). Habillage du webmail (plugin `lab_theme`, français par défaut). Découvertes : cAdvisor 0.49.1 ne voit aucun conteneur avec Docker 29 (API 1.41 refusée) → 0.61.1 ; pénalité d'authentification de Dovecot partagée par tous les utilisateurs (limite documentée) ; WAF resté en détection seule sur la VM → imposé par `deploy.sh`. Scénarios S4, S5 (PR bloquées) et S8 (répétition locale) rejoués. |
+| 2026-12-05 | Fin de projet : correctifs trouvés en vérifiant sur la VM (cAdvisor/Docker 29, secrets du runner devenus des répertoires, périmètre de Gitleaks, WAF imposé au déploiement), S4/S5/S8 rejoués, rapport, présentation et vidéo produits. Quatre déploiements réels, zéro retour arrière. Le lanceur « Demarrer la stack » ne recrée plus les conteneurs (il écraserait l'image signée). |
