@@ -33,14 +33,9 @@ usermod -aG docker ghrunner
 
 echo "2/3  copie de déploiement $DEPLOY_DIR"
 [ -d "$DEPLOY_DIR/.git" ] || git clone --quiet "https://github.com/$REPO.git" "$DEPLOY_DIR"
-for path in deploy/.env deploy/secrets deploy/certs observability/.env observability/secrets; do
-    if [ -e "$SRC/$path" ] && [ ! -e "$DEPLOY_DIR/$path" ]; then
-        cp -a "$SRC/$path" "$DEPLOY_DIR/$path"
-        echo "     repris $path"
-    fi
-done
-chown -R ghrunner:ghrunner "$DEPLOY_DIR"
-chmod 0700 "$DEPLOY_DIR/deploy/secrets" "$DEPLOY_DIR/observability/secrets" 2> /dev/null || true
+# Fichier par fichier (voir sync-secrets.sh : le dossier observability/secrets existe déjà dans le clone)
+mkdir -p "$DEPLOY_DIR/deploy/secrets" "$DEPLOY_DIR/observability/secrets"
+DEPLOY_DIR="$DEPLOY_DIR" "$(dirname "$0")/sync-secrets.sh" "$SRC"
 
 echo "3/3  runner $RUNNER_VERSION dans $RUNNER_DIR"
 if [ ! -x "$RUNNER_DIR/config.sh" ]; then
