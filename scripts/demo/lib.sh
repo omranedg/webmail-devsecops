@@ -71,12 +71,15 @@ wait_resolved() { # nom, délai max : attend que l'alerte disparaisse d'Alertman
 
 # --- Scénarios « code » : branche depuis origin/main, PR brouillon, verdict de la pipeline -------
 
+# La branche de démonstration vit dans une copie de travail jetable (git worktree) : le dépôt dans lequel
+# on travaille n'est ni déplacé de branche, ni sali, et les scripts en cours d'exécution ne changent pas.
 new_branch() { # préfixe de la branche
-    git diff --quiet && git diff --cached --quiet || die "arbre de travail modifié : valider ou remiser d'abord"
-    ORIG_BRANCH=$(git branch --show-current)
+    ROOT="$PWD"
     BRANCH="demo/$1-$(date +%m%d-%H%M%S)"
     run git fetch -q origin main
-    run git switch -q -c "$BRANCH" origin/main
+    WORKTREE=$(mktemp -d -t demo-XXXXXX)
+    run git worktree add -q -b "$BRANCH" "$WORKTREE" origin/main
+    cd "$WORKTREE"
 }
 
 commit_with_hooks() { # message : commit normal, les hooks pre-commit doivent le refuser
@@ -104,6 +107,7 @@ push_pr() { # titre, corps
 watch_checks() { # attend la fin des contrôles de la PR, puis affiche le verdict
     local checks
     info "pipeline en cours (5 à 10 min)…"
+    sleep 45 # GitHub met quelques secondes à enregistrer les contrôles : sans cela, « --watch » rend la main aussitôt
     gh pr checks "$PR_URL" -R "$REPO" --watch --interval 30 > /dev/null 2>&1 || true
     checks=$(gh pr checks "$PR_URL" -R "$REPO" 2>/dev/null || true)
     awk -F'\t' '{printf "    %-60s %s\n", $1, $2}' <<< "$checks"
@@ -115,7 +119,8 @@ watch_checks() { # attend la fin des contrôles de la PR, puis affiche le verdic
 }
 
 back_to_branch() {
-    git switch -q "${ORIG_BRANCH:-main}"
-    info "nettoyage après la démonstration :"
+    cd "$ROOT"
+    git worktree remove --force "$WORKTREE"
+    info "nettoyage après la démonstration (la PR reste ouverte pour la montrer) :"
     info "  gh pr close $PR_URL -R $REPO --delete-branch && git branch -D $BRANCH"
 }

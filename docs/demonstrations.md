@@ -17,7 +17,7 @@ Grafana, Alertmanager et DefectDojo sont joints depuis Windows par le tunnel SSH
 | S2 | `s2-dast.sh` | `dast-full.yml` : env. éphémère avec l'image signée, ZAP Automation Framework authentifié | Rapport ZAP, gate 3, constats importés dans **DefectDojo** | Actions (résumé gate 3), rapport HTML, DefectDojo |
 | S3 | `s3-charge.sh` | k6 : charge (20 VU) puis pic (5 → 80 VU) sur la prod de test | CPU, RAM, latence visibles en direct, seuils k6 évalués, tir annoté | Grafana : k6, Infrastructure, Performances |
 | S4 | `s4-secret.sh` | Jeton d'API (factice, généré à l'exécution) collé dans la config | **Gitleaks** refuse le commit, puis bloque la PR | Terminal, PR |
-| S5 | `s5-dependance.sh` | `phpmailer/phpmailer` 6.4.1 (CVE-2021-34551, critique, corrigée en 6.5.0) | **Trivy** la signale ; correctif disponible → **bloquante** | Terminal (Trivy), PR, onglet Security |
+| S5 | `s5-dependance.sh` | `phpmailer/phpmailer` 6.4.1 (CVE-2021-34551 et CVE-2021-3603, hautes, corrigées en 6.5.0) | **Trivy** la signale ; correctif disponible → **bloquante** | Terminal (Trivy), PR, onglet Security |
 | S6 | `s6-xss.sh` | Charge utile XSS envoyée au webmail, puis échappement retiré du code | **WAF** : HTTP 403 ; **Semgrep** (analyse de flux) : merge bloqué | Grafana Sécurité (WAF, règles CRS 941xxx), PR |
 | S7 | `s7-force-brute.sh` | 40 connexions avec de faux mots de passe sur 5 comptes | Alerte **ForceBruteSuspectee** → Discord #sécurité | Discord, Grafana Sécurité (échecs, IP sources) |
 | S8 | `s8-regression-latence.sh` | +1 s par requête dans le plugin | CI verte (seuil large), mais **p95 > 800 ms** après déploiement → **rollback automatique** + annotation | Actions (job Déploiement), Grafana Performances (annotations), DORA |
@@ -30,6 +30,8 @@ Grafana, Alertmanager et DefectDojo sont joints depuis Windows par le tunnel SSH
 scripts/compose.sh up -d                              # pile applicative + observabilité
 scripts/compose.sh --profile vuln up -d               # DefectDojo (S2), ~2 Go de RAM
 scripts/compose.sh --profile runtime up -d falco      # Falco (S10)
+# Tout d'un coup : COMPOSE_PROFILES=app,obs,vuln,runtime scripts/compose.sh up -d
+# (« --profile » remplace COMPOSE_PROFILES de deploy/.env au lieu de s'y ajouter)
 pre-commit install                                    # hooks Gitleaks et Semgrep (S1, S4)
 ```
 

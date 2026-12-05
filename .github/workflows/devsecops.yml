@@ -71,11 +71,14 @@ jobs:
         with:
           fetch-depth: 0 # tout l'historique : un secret supprimé reste dans git
           persist-credentials: false
-      - name: Gitleaks (historique complet)
+      - name: Gitleaks (historique complet du commit testé)
+        # --log-opts=HEAD : tout l'historique qui mène au commit testé, pas toutes les branches du dépôt
+        # (par défaut gitleaks parcourt --all : un secret sur une branche non fusionnée, comme la
+        # démonstration S4, ferait échouer toutes les autres pull requests).
         run: |
           mkdir -p reports
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/repo -w /repo "$GITLEAKS_IMAGE" \
-            git --no-banner --redact --exit-code 0 --config security/gitleaks.toml \
+            git --no-banner --redact --exit-code 0 --log-opts=HEAD --config security/gitleaks.toml \
             --report-format sarif --report-path reports/gitleaks.sarif
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
