@@ -112,7 +112,7 @@ services:
   dd-postgres:
     <<: *dd-common
     # Même image que la base de Roundcube : une seule version de PostgreSQL à suivre
-    image: postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_DB: defectdojo
       POSTGRES_USER: defectdojo
@@ -130,7 +130,7 @@ services:
 
   dd-valkey:
     <<: *dd-common
-    image: valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    image: valkey/valkey:9.2.0-alpine@sha256:c8e2d17498838af5d91e12eb7c11220b3434a7b7131a333e3af52ad5e0b80882
     volumes:
       - dd-valkey-data:/data
     networks: [vuln-backend]
