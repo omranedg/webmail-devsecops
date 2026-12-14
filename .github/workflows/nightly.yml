@@ -65,7 +65,7 @@ jobs:
           python3 scripts/ci/security_report.py metrics --findings reports/findings.json \
             --verdict reports/verdict.json --exceptions reports/exceptions.json --stage nightly \
             --output reports/metrics-nightly.prom
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/trivy-nightly.sarif
           category: trivy-nightly

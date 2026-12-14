@@ -84,7 +84,7 @@ jobs:
         with:
           name: report-gitleaks
           path: reports/gitleaks.sarif
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/gitleaks.sarif
           category: gitleaks
@@ -115,7 +115,7 @@ jobs:
         with:
           name: report-semgrep
           path: reports/semgrep.sarif
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/semgrep.sarif
           category: semgrep
@@ -141,7 +141,7 @@ jobs:
         with:
           name: report-trivy-fs
           path: reports/trivy-fs.json
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/trivy-fs.sarif
           category: trivy-fs
@@ -179,11 +179,11 @@ jobs:
             reports/hadolint.json
             reports/trivy-config.json
             reports/conftest-compose.json
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/hadolint.sarif
           category: hadolint
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/trivy-config.sarif
           category: trivy-config
@@ -232,7 +232,7 @@ jobs:
           name: image-tar # l'environnement éphémère teste exactement l'image scannée
           path: image.tar
           retention-days: 1
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: reports/trivy-image.sarif
           category: trivy-image
