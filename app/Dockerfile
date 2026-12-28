@@ -6,7 +6,7 @@ ARG BASE_IMAGE=roundcube/roundcubemail:1.7.5-fpm-alpine-nonroot@sha256:65a19c0f3
 
 # ---------- Étape de construction : extension OpenTelemetry + SDK. Rien de cette étape n'est livré
 # hormis l'extension compilée et /opt/otel : ni compilateur, ni Composer dans l'image finale. ----------
-FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS composer
+FROM composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e AS composer
 
 FROM ${BASE_IMAGE} AS otel-build
 # Étape de construction jetée après le build : root et paquets de compilation non épinglés n'y
